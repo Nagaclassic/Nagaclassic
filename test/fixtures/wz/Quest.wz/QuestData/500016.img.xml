@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<imgdir name="500016.img">
+  <imgdir name="Check">
+    <imgdir name="0">
+      <string name="start" value="200001010000"/>
+      <string name="end" value="200001020000"/>
+      <int name="lvmin" value="10"/>
+    </imgdir>
+  </imgdir>
+</imgdir>

@@ -1,0 +1,28 @@
+# MoopleEurope-style settings for NagaClassic.
+# Original settings creator: kevintjuh93. Classic adaptation: NagasakiGG.
+version=100
+locale=1
+wzpath=data/classic-xml
+loginport=8484
+channelport=8485
+# Host IP, socket/packet limits, DB defaults (overridable via config/database.properties), start maps,
+# GM provisioning, respawn interval, tutorial HP and autoban defaults live in src/constants/ServerConstants.java.
+# Debug and protocol options: src/constants/DebuggOptions.java (rebuild after changes).
+# EXP requirements: src/constants/ExpTable.java.
+# worldclientid<i>: client world ID for the world sign (Classic World signs exist for 80 and 81);
+# the internal world (characters.world) is the index i.
+worlds=1
+worldname0=Local
+channels0=5
+flag0=0
+servermessage0=Welcome to NagaClassic
+eventmessage0=
+whyamirecommended0=
+exprate0=1
+droprate0=1
+mesorate0=1
+bossdroprate0=1
+gmserver=false
+java.heap.mb=1024
+# Opcode set shipped with this handoff: client-20261118 (official client 18.11.2026, 2.0.0).
+opcodes=client-20261118

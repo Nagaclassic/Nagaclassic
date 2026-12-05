@@ -1,0 +1,16 @@
+/build/
+/dist/
+/logs/
+/data/
+config/database.properties
+config/mysql-admin.cnf
+config/credentials.txt
+config/*.local.*
+*.class
+*.zip
+/config/database.properties
+/build-test/
+/.claude/settings.local.json
+/build-p4/
+/build-*/
+/server.properties

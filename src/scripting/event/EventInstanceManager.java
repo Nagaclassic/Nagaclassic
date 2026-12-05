@@ -1,0 +1,325 @@
+/**
+ * Original MoopleDEV authors:
+ *
+ * @author Matze
+ */
+/*
+	This file is part of the OdinMS Maple Story Server
+    Copyright (C) 2008 Patrick Huy <patrick.huy@frz.cc>
+		       Matthias Butz <matze@odinms.de>
+		       Jan Christian Meyer <vimes@odinms.de>
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as
+    published by the Free Software Foundation version 3 as published by
+    the Free Software Foundation. You may not use, modify or distribute
+    this program under any other version of the GNU Affero General Public
+    License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+// Credits: NagasakiGG
+package scripting.event;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import scripting.AbstractScriptManager;
+
+/**
+ * One JS event/PQ instance. Its owner serializes all calls on the supplied worker.
+ */
+public final class EventInstanceManager {
+
+    public interface Member {
+
+        long id();
+
+        String name();
+
+        boolean available();
+
+        void warp(long map, int portal) throws Exception;
+    }
+
+    private static final Logger LOG = Logger.getLogger(EventInstanceManager.class.getName());
+    private static final long MAX_DELAY = TimeUnit.HOURS.toMillis(1);
+    private final String name;
+    private final AbstractScriptManager.Kind kind;
+    private final ScheduledExecutorService worker;
+    private final Consumer<EventInstanceManager> cleanup;
+    private final Map<Long, Member> members = new LinkedHashMap<>();
+    private final Map<String, String> properties = new LinkedHashMap<>();
+    private final Map<String, ScheduledFuture<?>> schedules = new LinkedHashMap<>();
+    private AbstractScriptManager script;
+    private ScheduledFuture<?> timeout;
+    private boolean closed, opened;
+
+    public EventInstanceManager(AbstractScriptManager.Kind kind, String name, List<? extends Member> party, ScheduledExecutorService worker, Consumer<EventInstanceManager> cleanup) {
+        if (kind != AbstractScriptManager.Kind.EVENT) {
+            throw new IllegalArgumentException("Expected event script");
+        }
+        this.kind = kind;
+        this.name = name;
+        this.worker = worker;
+        this.cleanup = cleanup;
+        for (Member member : party) {
+            if (members.put(member.id(), member) != null) {
+                throw new IllegalArgumentException("Duplicate event member");
+            }
+        }
+    }
+
+    public boolean open() {
+        if (opened || closed) {
+            throw new IllegalStateException("Event instance has already been opened or closed");
+        }
+        opened = true;
+        try {
+            AbstractScriptManager.Api api = api();
+            Map<String, AbstractScriptManager.Api> bindings = new LinkedHashMap<>();
+            bindings.put("em", api);
+            bindings.put("eim", api);
+            script = AbstractScriptManager.open(kind, name, bindings);
+            if (script == null) {
+                throw new IllegalArgumentException("Unknown event script: " + name);
+            }
+            if (members.isEmpty() || members.values().stream().anyMatch(member -> !member.available())) {
+                close("unavailable-party");
+                return false;
+            }
+            setTimeout(TimeUnit.MINUTES.toMillis(15));
+            if (!Boolean.TRUE.equals(script.call("setup"))) {
+                close("setup-rejected");
+                return false;
+            }
+            for (Member member : snapshot()) {
+                callback("playerEntry", member.name());
+            }
+            return !closed;
+        } catch (Exception failure) {
+            fail(failure);
+            return false;
+        }
+    }
+
+    public boolean contains(long id) {
+        return !closed && members.containsKey(id);
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    public void action(long id, String action) {
+        Member member = members.get(id);
+        if (member != null && member.available()) {
+            callback("playerAction", member.name(), action);
+        }
+    }
+
+    public void changedMap(long id, long map) {
+        Member member = members.get(id);
+        if (member != null) {
+            callback("changedMap", member.name(), map);
+        }
+    }
+
+    public void left(long id, String reason) {
+        Member member = members.remove(id);
+        if (member == null || closed) {
+            return;
+        }
+        if ("disconnected".equals(reason)) {
+            callback("playerDisconnected", member.name());
+        }
+        callback("playerLeft", member.name(), reason);
+        if (members.isEmpty()) {
+            close("empty-party");
+        }
+    }
+
+    public void close(String reason) {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        if (timeout != null) {
+            timeout.cancel(false);
+        }
+        for (ScheduledFuture<?> scheduled : schedules.values()) {
+            scheduled.cancel(false);
+        }
+        schedules.clear();
+        try {
+            if (script != null && script.has("finished")) {
+                script.call("finished", reason);
+            }
+        } catch (Exception failure) {
+            LOG.log(Level.WARNING, "Event cleanup hook failed: " + name, failure);
+        } finally {
+            try {
+                cleanup.accept(this);
+            } finally {
+                members.clear();
+                properties.clear();
+            }
+        }
+    }
+
+    private AbstractScriptManager.Api api() {
+        AbstractScriptManager.Api api = new AbstractScriptManager.Api();
+        api.method("getName", args -> name);
+        api.method("getPlayerCount", args -> members.size());
+        api.method("getPlayerName", args -> snapshot().get((int) AbstractScriptManager.number(args, 0, 0, members.size() - 1))
+                                                      .name());
+        api.method("hasPlayer", args -> find(AbstractScriptManager.text(args, 0)) != null);
+        api.method("getProperty", args -> properties.getOrDefault(key(args, 0), ""));
+        api.method("setProperty", args -> {
+            String key = key(args, 0);
+            if (!properties.containsKey(key) && properties.size() >= 128) {
+                throw new IllegalArgumentException("Too many event properties");
+            }
+            properties.put(key, AbstractScriptManager.text(args, 1));
+            return null;
+        });
+        api.method("warpParty", args -> {
+            long map = AbstractScriptManager.number(args, 0, 0, 999999999);
+            int portal = portal(args, 1);
+            for (Member member : snapshot()) {
+                if (member.available()) {
+                    member.warp(map, portal);
+                }
+            }
+            return null;
+        });
+        api.method("warpPlayer", args -> {
+            Member member = find(AbstractScriptManager.text(args, 0));
+            if (member == null || !member.available()) {
+                return false;
+            }
+            member.warp(AbstractScriptManager.number(args, 1, 0, 999999999), portal(args, 2));
+            return true;
+        });
+        api.method("setTimeout", args -> {
+            setTimeout(delay(args, 0));
+            return null;
+        });
+        api.method("startEventTimer", args -> {
+            setTimeout(delay(args, 0));
+            return null;
+        });
+        api.method("stopEventTimer", args -> {
+            if (timeout != null) {
+                timeout.cancel(false);
+            }
+            return null;
+        });
+        api.method("schedule", args -> {
+            schedule(key(args, 0), delay(args, 1));
+            return null;
+        });
+        api.method("cancelSchedule", args -> {
+            ScheduledFuture<?> scheduled = schedules.remove(key(args, 0));
+            return scheduled != null && scheduled.cancel(false);
+        });
+        api.method("dispose", args -> {
+            close(args.length == 0 ? "disposed" : AbstractScriptManager.text(args, 0));
+            return null;
+        });
+        return api;
+    }
+
+    private void setTimeout(long millis) {
+        requireOpen();
+        if (timeout != null) {
+            timeout.cancel(false);
+        }
+        timeout = worker.schedule(() -> {
+            callback("scheduledTimeout");
+            close("timeout");
+        }, millis, TimeUnit.MILLISECONDS);
+    }
+
+    private void schedule(String hook, long millis) {
+        requireOpen();
+        if (!script.has(hook)) {
+            throw new IllegalArgumentException("Missing scheduled callback: " + hook);
+        }
+        if (!schedules.containsKey(hook) && schedules.size() >= 32) {
+            throw new IllegalArgumentException("Too many event schedules");
+        }
+        ScheduledFuture<?> previous = schedules.remove(hook);
+        if (previous != null) {
+            previous.cancel(false);
+        }
+        schedules.put(hook, worker.schedule(() -> {
+            schedules.remove(hook);
+            callback(hook);
+        }, millis, TimeUnit.MILLISECONDS));
+    }
+
+    private void requireOpen() {
+        if (closed) {
+            throw new IllegalStateException("Event is closed");
+        }
+    }
+
+    private static long delay(Object[] args, int index) {
+        return AbstractScriptManager.number(args, index, 1, MAX_DELAY);
+    }
+
+    private static int portal(Object[] args, int index) {
+        return args.length <= index ? 0 : (int) AbstractScriptManager.number(args, index, 0, 255);
+    }
+
+    private static String key(Object[] args, int index) {
+        String key = AbstractScriptManager.text(args, index);
+        if (!key.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}")) {
+            throw new IllegalArgumentException("Invalid event key");
+        }
+        return key;
+    }
+
+    private List<Member> snapshot() {
+        return new ArrayList<>(members.values());
+    }
+
+    private Member find(String name) {
+        for (Member member : members.values()) {
+            if (member.name().equals(name)) {
+                return member;
+            }
+        }
+        return null;
+    }
+
+    private void callback(String hook, Object... args) {
+        if (closed || script == null || !script.has(hook)) {
+            return;
+        }
+        try {
+            script.call(hook, args);
+        } catch (Exception failure) {
+            fail(failure);
+        }
+    }
+
+    private void fail(Exception failure) {
+        LOG.log(Level.WARNING, "Party event failed: " + name, failure);
+        close("script-error");
+    }
+}

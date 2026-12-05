@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<imgdir name="080001100.img">
+  <imgdir name="info">
+    <int name="returnMap" value="10002070"/>
+    <int name="forcedReturn" value="10002070"/>
+  </imgdir>
+  <imgdir name="portal">
+    <imgdir name="0">
+      <string name="pn" value="sp"/>
+      <int name="pt" value="0"/>
+    </imgdir>
+  </imgdir>
+</imgdir>
