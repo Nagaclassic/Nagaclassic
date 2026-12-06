@@ -22,8 +22,9 @@ public final class CashCrateFactory {
     public static final int HALLOWEEN_MYSTERY_FASHION_CRATE = 5222002;
     public static final int BLACK_FRIDAY_MYSTERY_FASHION_CRATE = 5222003;
     public static final int AURORA_MYSTERY_FASHION_CRATE = 5222100;
+    public static final int SIGNATURE_STYLE_COLLECTION = 5222200;
 
-    /** One possible equipment reward inside a surprise crate. */
+    /** One possible reward inside a surprise crate (a cash equip, or a cash item for 5222200). */
     public static final class Entry {
 
         public final int itemId;
@@ -104,6 +105,7 @@ public final class CashCrateFactory {
         map.put(HALLOWEEN_MYSTERY_FASHION_CRATE, halloweenFashionCrate());
         map.put(BLACK_FRIDAY_MYSTERY_FASHION_CRATE, blackFridayFashionCrate());
         map.put(AURORA_MYSTERY_FASHION_CRATE, auroraFashionCrate());
+        map.put(SIGNATURE_STYLE_COLLECTION, signatureStyleCollection());
         return Collections.unmodifiableMap(map);
     }
 
@@ -360,6 +362,22 @@ public final class CashCrateFactory {
             new Entry(1112223, 575, "Ink-and-Wash Painting Name Tag Ring"),
             new Entry(1112113, 575, "Chocolate Label Ring"),
             new Entry(1112231, 575, "Chocolate Chat Ring")
+        );
+    }
+
+    // Outfit set coupons land in the Cash tab (inventory type 5), not the Cash Equipment tab.
+    private static Pool signatureStyleCollection() {
+        return new Pool(
+            new Entry(5680002, 150, "Frieren Outfit Set Coupon"),
+            new Entry(5680003, 150, "Frieren Outfit Set (Ringlets) Coupon"),
+            new Entry(5680004, 150, "Frieren Outfit Set (Sleep) Coupon"),
+            new Entry(5680007, 250, "Himmel Outfit Set Coupon"),
+            new Entry(5680005, 700, "Fern Outfit Set Coupon"),
+            new Entry(5680008, 800, "\u00dcbel Outfit Set Coupon"),
+            new Entry(5680006, 800, "Stark Outfit Set Coupon"),
+            new Entry(5680009, 2000, "Aura Outfit Set Coupon"),
+            new Entry(5680010, 2000, "Linie Outfit Set Coupon"),
+            new Entry(5680011, 3000, "L\u00fcgner Outfit Set Coupon")
         );
     }
 }

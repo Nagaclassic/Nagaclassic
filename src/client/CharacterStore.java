@@ -145,6 +145,32 @@ public final class CharacterStore {
         }
     }
 
+    /**
+     * Spends one {@code couponId} from the Cash tab and sets the hair or face in one transaction.
+     *
+     * @return the coupon stack after the use, or null when the character has no usable coupon
+     */
+    public static CashShopStore.BagItem useBeautyCoupon(long accountId, long characterId, int couponId, Appearance field, int value) throws Exception {
+        if (field == Appearance.SKIN || value < 0) {
+            throw new IllegalArgumentException("Beauty coupons change hair or face only");
+        }
+        return DatabaseConnection.inTransaction(c -> {
+            CashShopStore.BagItem coupon = CashShopStore.consumeFirst(c, accountId, characterId, couponId, System.currentTimeMillis());
+            if (coupon == null) {
+                return null;
+            }
+            try (PreparedStatement s = c.prepareStatement("UPDATE characters SET " + field.name().toLowerCase(Locale.ROOT) + "=? WHERE id=? AND accountid=?")) {
+                s.setInt(1, value);
+                s.setLong(2, characterId);
+                s.setLong(3, accountId);
+                if (s.executeUpdate() != 1) {
+                    throw new SQLException("Beauty coupon character is missing");
+                }
+            }
+            return coupon;
+        });
+    }
+
     public static Stored move(long accountId, long characterId, long map, int portal) throws Exception {
         ClassicMaps.load(map).portal(portal);
         return DatabaseConnection.inTransaction(c -> move(c, accountId, characterId, map, portal));

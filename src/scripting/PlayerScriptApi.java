@@ -1,6 +1,8 @@
 // Credits: NagasakiGG
 package scripting;
 
+import client.CashShopStore;
+import client.CharacterStore;
 import client.GameRuntimeStore;
 import client.MapleCharacter;
 import client.MapleClient;
@@ -10,9 +12,12 @@ import java.util.List;
 import jdk.nashorn.api.scripting.JSObject;
 import net.server.channel.ClassicGameSession;
 import scripting.event.EventScriptManager;
+import server.BeautyCouponFactory;
 import server.MapleInventoryManipulator;
+import server.MapleItemInformationProvider;
 import server.MapleStorage;
 import server.quest.ClassicQuests;
+import tools.packets.InventoryPackets;
 import tools.packets.StatPackets;
 
 /**
@@ -58,6 +63,7 @@ public final class PlayerScriptApi {
         api.method("startEvent", this::startEvent);
         api.method("startPartyQuest", this::startEvent);
         api.method("eventAction", this::eventAction);
+        api.method("useBeautyCoupon", this::useBeautyCoupon);
         return api;
     }
 
@@ -233,6 +239,41 @@ public final class PlayerScriptApi {
         session.getPlayer().changeMap(map, portal);
         afterWarp.run();
         return null;
+    }
+
+    /**
+     * Mystery Hair or Face Coupon at a salon NPC: spends one coupon from the Cash tab and gives a random style of the
+     * character's gender in its current colour. Ends the conversation and reloads the field on success.
+     *
+     * @return whether a coupon was used; false changes nothing (no coupon, unknown coupon or missing style asset)
+     */
+    private Object useBeautyCoupon(Object[] args) throws Exception {
+        int couponId = itemId(args);
+        MapleCharacter chr = session.getPlayer();
+        if (!BeautyCouponFactory.isCoupon(couponId) || BeautyCouponFactory.styles(couponId, chr.getGender()).isEmpty()) {
+            return false;
+        }
+        boolean hair = BeautyCouponFactory.isHairCoupon(couponId);
+        String group = hair ? "Hair" : "Face";
+        BeautyCouponFactory.Style style = BeautyCouponFactory.roll(couponId, chr.getGender());
+        int look = BeautyCouponFactory.colored(couponId, style, hair ? chr.getHair() : chr.getFace());
+        MapleItemInformationProvider assets = MapleItemInformationProvider.getInstance();
+        if (!assets.hasCharacterAsset(group, look)) {
+            look = style.baseId;
+            if (!assets.hasCharacterAsset(group, look)) {
+                return false;
+            }
+        }
+        CharacterStore.Stored record = chr.getRecord();
+        CashShopStore.BagItem coupon = CharacterStore.useBeautyCoupon(record.accountId, record.id, couponId,
+                hair ? CharacterStore.Appearance.HAIR : CharacterStore.Appearance.FACE, look);
+        if (coupon == null) {
+            return false;
+        }
+        session.getSend().packet(InventoryPackets.quantityChanged(coupon), "local_beauty_coupon_consumed");
+        session.refreshField();
+        afterWarp.run();
+        return true;
     }
 
     private Object startEvent(Object[] args) {

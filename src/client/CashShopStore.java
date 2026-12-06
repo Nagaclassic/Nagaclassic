@@ -8,9 +8,13 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import tools.DatabaseConnection;
 
 /**
@@ -245,7 +249,7 @@ public final class CashShopStore {
         return transfer;
     }
 
-    /** Opens one crate at {@code slot} in {@link #CASH_ITEMS} and grants {@code rewardItemId} into {@link #CASH_EQUIPMENT}. */
+    /** Opens one crate at {@code slot} in {@link #CASH_ITEMS} and grants {@code rewardItemId} into the cash bag of its inventory type. */
     public static CrateReward openCrate(long accountId, long characterId, int sourceItemId, int slot, int rewardItemId) throws Exception {
         return inTransaction(connection -> openCrate(connection, accountId, characterId, sourceItemId, slot, rewardItemId, System.currentTimeMillis()));
     }
@@ -289,10 +293,13 @@ public final class CashShopStore {
         if (total != rewardItemIds.size()) {
             throw new Rejected(Rejection.ITEM);
         }
+        Map<Integer, Integer> needed = new TreeMap<>();
         for (int reward : rewardItemIds) {
-            if (inventoryType(reward) != CASH_EQUIPMENT) {
+            int type = inventoryType(reward);
+            if (type == 0) {
                 throw new Rejected(Rejection.ITEM);
             }
+            needed.merge(type, 1, Integer::sum);
         }
         lockCharacter(connection, accountId, characterId);
         List<Item> sources = new ArrayList<>(uses.size());
@@ -303,17 +310,23 @@ public final class CashShopStore {
             }
             sources.add(item);
         }
-        clearExpired(connection, characterId, CASH_EQUIPMENT, now);
-        List<Integer> slots = freeSlots(connection, characterId, CASH_EQUIPMENT);
-        if (slots.size() < total) {
-            throw new Rejected(Rejection.FULL);
+        Map<Integer, Iterator<Integer>> slotsByType = new HashMap<>();
+        for (Map.Entry<Integer, Integer> need : needed.entrySet()) {
+            int type = need.getKey();
+            clearExpired(connection, characterId, type, now);
+            List<Integer> slots = freeSlots(connection, characterId, type);
+            if (slots.size() < need.getValue()) {
+                throw new Rejected(Rejection.FULL);
+            }
+            slotsByType.put(type, slots.iterator());
         }
         List<BagItem> rewards = new ArrayList<>(total);
         for (int i = 0; i < total; i++) {
-            Item reward = grantCrateItem(connection, accountId, rewardItemIds.get(i));
-            int slot = slots.get(i);
-            insertBagItem(connection, characterId, reward.id, CASH_EQUIPMENT, slot);
-            rewards.add(new BagItem(reward, CASH_EQUIPMENT, slot));
+            int type = inventoryType(rewardItemIds.get(i));
+            Item reward = grantCrateItem(connection, accountId, rewardItemIds.get(i), type);
+            int slot = slotsByType.get(type).next();
+            insertBagItem(connection, characterId, reward.id, type, slot);
+            rewards.add(new BagItem(reward, type, slot));
         }
         List<BagItem> updated = new ArrayList<>(uses.size());
         for (int i = 0; i < uses.size(); i++) {
@@ -323,10 +336,11 @@ public final class CashShopStore {
         return new CrateReward(updated, rewards);
     }
 
-    private static Item grantCrateItem(Connection connection, long accountId, int templateId) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("INSERT INTO" + " inventoryitems(accountid,sn,itemid,quantity,expiration,cash,inventorytype,position)" + " VALUES (?,0,?,1,0,TRUE,6,0)", Statement.RETURN_GENERATED_KEYS)) {
+    private static Item grantCrateItem(Connection connection, long accountId, int templateId, int type) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("INSERT INTO" + " inventoryitems(accountid,sn,itemid,quantity,expiration,cash,inventorytype,position)" + " VALUES (?,0,?,1,0,TRUE,?,0)", Statement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, accountId);
             statement.setInt(2, templateId);
+            statement.setInt(3, type);
             statement.executeUpdate();
             try (ResultSet key = statement.getGeneratedKeys()) {
                 if (!key.next()) {

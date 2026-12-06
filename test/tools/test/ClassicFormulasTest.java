@@ -10,6 +10,7 @@ import provider.MapleData;
 import provider.MapleDataProviderFactory;
 import provider.MapleDataTool;
 import provider.wz.DirectWZFile;
+import server.BeautyCouponFactory;
 import server.CashCrateFactory;
 import server.MapleStatEffect;
 import server.life.MapleMonsterStats;
@@ -96,6 +97,7 @@ public final class ClassicFormulasTest {
             testDamageLockOrdering();
             testRuntimeGrowthByJob();
             testCashCrates();
+            testBeautyCoupons();
         });
         testDirectBinaryWzReader();
         System.out.println("ClassicFormulasTest: all " + checks + " checks passed");
@@ -377,7 +379,8 @@ public final class ClassicFormulasTest {
                 { CashCrateFactory.FOUNDERS_MYSTERY_FASHION_CRATE, 50 },
                 { CashCrateFactory.HALLOWEEN_MYSTERY_FASHION_CRATE, 50 },
                 { CashCrateFactory.BLACK_FRIDAY_MYSTERY_FASHION_CRATE, 50 },
-                { CashCrateFactory.AURORA_MYSTERY_FASHION_CRATE, 26 }
+                { CashCrateFactory.AURORA_MYSTERY_FASHION_CRATE, 26 },
+                { CashCrateFactory.SIGNATURE_STYLE_COLLECTION, 10 }
         };
         for (int[] spec : expectedCrates) {
             int crateId = spec[0];
@@ -389,8 +392,12 @@ public final class ClassicFormulasTest {
             for (CashCrateFactory.Entry entry : entries) {
                 sum += entry.basisPoints;
                 checkTrue(entry.basisPoints > 0, "Positive weight: " + entry.itemId);
-                checkEq(1, entry.itemId / 1_000_000, "Cash equipment range: " + entry.itemId);
-                checkTrue(ClassicEquipment.slotFor(entry.itemId) != 0, "Valid ClassicEquipment slot: " + entry.itemId);
+                if (crateId == CashCrateFactory.SIGNATURE_STYLE_COLLECTION) {
+                    checkEq(568, entry.itemId / 10_000, "Outfit set coupon range: " + entry.itemId);
+                } else {
+                    checkEq(1, entry.itemId / 1_000_000, "Cash equipment range: " + entry.itemId);
+                    checkTrue(ClassicEquipment.slotFor(entry.itemId) != 0, "Valid ClassicEquipment slot: " + entry.itemId);
+                }
             }
             checkEq(CashCrateFactory.BASIS_TOTAL, sum, "Sum of entry basisPoints: " + crateId);
         }
@@ -423,6 +430,62 @@ public final class ClassicFormulasTest {
         checkEq(CashShopStore.CASH_EQUIPMENT, opened.rewards.get(0).type, "Reward goes into CASH_EQUIPMENT bag");
         checkEq(1702024, opened.rewards.get(0).item.itemId, "Reward item matches rolled item (Blazing Sword)");
         checkTrue(db.rewardInserted && db.rewardItemId == 1702024, "Reward item inserted into bag slot");
+        checkEq(CashShopStore.CASH_EQUIPMENT, db.rewardInventoryType, "Equip reward row written as CASH_EQUIPMENT");
+
+        int signature = CashCrateFactory.SIGNATURE_STYLE_COLLECTION;
+        checkEq(5680002, CashCrateFactory.roll(signature, 0.0).itemId, "Signature box first roll (Frieren 0.00%)");
+        checkEq(5680002, CashCrateFactory.roll(signature, 0.0149).itemId, "Signature box roll 1.49% stays Frieren");
+        checkEq(5680003, CashCrateFactory.roll(signature, 0.0151).itemId, "Signature box roll 1.51% is Frieren (Ringlets)");
+        checkEq(5680007, CashCrateFactory.roll(signature, 0.0451).itemId, "Signature box roll 4.51% is Himmel");
+        checkEq(5680005, CashCrateFactory.roll(signature, 0.0701).itemId, "Signature box roll 7.01% is Fern");
+        checkEq(5680010, CashCrateFactory.roll(signature, 0.6999).itemId, "Signature box roll 69.99% is Linie");
+        checkEq(5680011, CashCrateFactory.roll(signature, 0.7001).itemId, "Signature box roll 70.01% is L\u00fcgner");
+        checkEq(5680011, CashCrateFactory.roll(signature, 0.999999).itemId, "Signature box last roll is L\u00fcgner");
+
+        FakeDb couponDb = new FakeDb();
+        couponDb.crateId = signature;
+        couponDb.crateSlot = 4;
+        couponDb.crateQuantity = 1;
+        CashShopStore.CrateReward coupon;
+        try (Connection c = couponDb.connection()) {
+            coupon = CashShopStore.openCrate(c, 9L, 1L, signature, 4, 5680009, 1000L);
+            c.commit();
+        }
+        checkEq(0, coupon.sources.get(0).item.quantity, "Last Signature box consumed");
+        checkEq(CashShopStore.CASH_ITEMS, coupon.rewards.get(0).type, "Outfit coupon goes into the CASH_ITEMS bag");
+        checkEq(5680009, coupon.rewards.get(0).item.itemId, "Outfit coupon matches rolled item (Aura)");
+        checkEq(CashShopStore.CASH_ITEMS, couponDb.rewardInventoryType, "Outfit coupon row written as CASH_ITEMS");
+    }
+
+    private static void testBeautyCoupons() throws Exception {
+        int[] coupons = { BeautyCouponFactory.MYSTERY_HAIR_COUPON, BeautyCouponFactory.MYSTERY_FACE_COUPON };
+        for (int coupon : coupons) {
+            checkTrue(BeautyCouponFactory.isCoupon(coupon), "Beauty coupon supported: " + coupon);
+            for (int gender = 0; gender <= 1; gender++) {
+                java.util.List<BeautyCouponFactory.Style> styles = BeautyCouponFactory.styles(coupon, gender);
+                checkEq(6, styles.size(), "Six styles per gender: " + coupon + "/" + gender);
+                java.util.Set<Integer> ids = new java.util.HashSet<>();
+                for (BeautyCouponFactory.Style style : styles) {
+                    ids.add(style.baseId);
+                    int expectedPrefix = (coupon == BeautyCouponFactory.MYSTERY_HAIR_COUPON ? 30 : 20) + gender;
+                    checkEq(expectedPrefix, style.baseId / 1000, "Style ID matches coupon and gender: " + style.baseId);
+                }
+                checkEq(6, ids.size(), "Distinct styles: " + coupon + "/" + gender);
+                checkEq(styles.get(0).baseId, BeautyCouponFactory.roll(coupon, gender, 0.0).baseId, "First style at 0.0");
+                checkEq(styles.get(0).baseId, BeautyCouponFactory.roll(coupon, gender, 0.1666).baseId, "First style below 1/6");
+                checkEq(styles.get(1).baseId, BeautyCouponFactory.roll(coupon, gender, 0.1667).baseId, "Second style from 1/6");
+                checkEq(styles.get(5).baseId, BeautyCouponFactory.roll(coupon, gender, 0.999999).baseId, "Last style below 1.0");
+            }
+            checkEq(0, BeautyCouponFactory.styles(coupon, 2).size(), "Unknown gender has no styles");
+        }
+        checkTrue(!BeautyCouponFactory.isCoupon(5150001), "Other hair coupons are not Mystery coupons");
+        BeautyCouponFactory.Style metro = BeautyCouponFactory.roll(BeautyCouponFactory.MYSTERY_HAIR_COUPON, 0, 0.7);
+        checkEq(30050, metro.baseId, "Fifth male hair is Metro");
+        checkEq(30057, BeautyCouponFactory.colored(BeautyCouponFactory.MYSTERY_HAIR_COUPON, metro, 30037), "Hair keeps colour digit");
+        BeautyCouponFactory.Style timid = BeautyCouponFactory.roll(BeautyCouponFactory.MYSTERY_FACE_COUPON, 1, 0.2);
+        checkEq(21038, timid.baseId, "Second female face is Timid Face");
+        checkEq(21338, BeautyCouponFactory.colored(BeautyCouponFactory.MYSTERY_FACE_COUPON, timid, 21302), "Face keeps eye colour digit");
+        checkEq(21038, BeautyCouponFactory.colored(BeautyCouponFactory.MYSTERY_FACE_COUPON, timid, 21001), "Eye colour 0 stays base");
     }
 
     private static void testDamageLockOrdering() throws Exception {
@@ -481,6 +544,7 @@ public final class ClassicFormulasTest {
         boolean safetyCharmRevive;
         boolean refillAtLock, accountLocked, characterLocked;
         int crateId, crateQuantity, crateSlot, rewardItemId;
+        int rewardInventoryType;
         boolean rewardInserted;
 
         Connection connection() {
@@ -659,6 +723,9 @@ public final class ClassicFormulasTest {
             }
             if (sql.startsWith("INSERT INTO inventoryitems(accountid,sn,itemid")) {
                 rewardItemId = ((Number) params.get(2)).intValue();
+                if (params.containsKey(3)) {
+                    rewardInventoryType = ((Number) params.get(3)).intValue();
+                }
                 return 1;
             }
             if (sql.startsWith("UPDATE inventoryitems SET characterid=?,inventorytype=?,position=?")) {
