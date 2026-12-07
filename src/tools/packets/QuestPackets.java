@@ -18,6 +18,8 @@ public final class QuestPackets {
     public static final int MESO_CAP = 0x10;
     /** "Unable to retrieve it due to the equipment currently being worn by the character." */
     public static final int WORN = 0x12;
+    /** "Item cannot be obtained when incapacitated." (SP 5324, 18.11 28B1370 case 0x1A). */
+    public static final int INCAPACITATED = 0x1A;
 
     private static final int SUCCESS = 0x0C, INVENTORY_FULL = 0x0E;
 

@@ -83,6 +83,7 @@ public final class ShopAndPqTest {
         testShopPacketsWithTempWz();
         testReactorPacketsAndStatsWithTempWz();
         testEventScriptsAndPqNpcScripts();
+        testQuestProtocolFixes();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -833,6 +834,94 @@ public final class ShopAndPqTest {
             }
             Files.deleteIfExists(tempAutoban);
         }
+    }
+
+    private static void testQuestProtocolFixes() throws Exception {
+        withTempWzPath("mscw-quest-protocol-test", root -> {
+            Path questDir = Files.createDirectories(root.resolve("Quest.wz").resolve("QuestData"));
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmm");
+            java.time.LocalDateTime nowUtc = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+            writeXml(questDir.resolve("500090.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<imgdir name=\"500090.img\"><imgdir name=\"Check\"><imgdir name=\"0\">"
+                    + "<string name=\"start\" value=\"" + nowUtc.minusMinutes(2).format(fmt) + "\"/>"
+                    + "<string name=\"end\" value=\"" + nowUtc.plusMinutes(2).format(fmt) + "\"/>"
+                    + "</imgdir></imgdir></imgdir>");
+            writeXml(questDir.resolve("500091.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<imgdir name=\"500091.img\"><imgdir name=\"Check\"><imgdir name=\"0\">"
+                    + "<string name=\"start\" value=\"" + nowUtc.plusMinutes(10).format(fmt) + "\"/>"
+                    + "<string name=\"end\" value=\"" + nowUtc.plusMinutes(20).format(fmt) + "\"/>"
+                    + "</imgdir></imgdir></imgdir>");
+            writeXml(questDir.resolve("500092.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<imgdir name=\"500092.img\"><imgdir name=\"Check\"><imgdir name=\"0\">"
+                    + "<string name=\"start_t\" value=\"" + nowUtc.minusMinutes(20).format(fmt) + "\"/>"
+                    + "<string name=\"end_t\" value=\"" + nowUtc.minusMinutes(10).format(fmt) + "\"/>"
+                    + "</imgdir></imgdir></imgdir>");
+            writeXml(questDir.resolve("10130.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<imgdir name=\"10130.img\"><imgdir name=\"Check\">"
+                    + "<imgdir name=\"0\"><int name=\"npc\" value=\"218\"/></imgdir>"
+                    + "<imgdir name=\"1\"><int name=\"npc\" value=\"218\"/><string name=\"endscript\" value=\"q10130e\"/><string name=\"failscript\" value=\"q10130f\"/></imgdir>"
+                    + "</imgdir></imgdir>");
+            writeXml(questDir.resolve("7707.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<imgdir name=\"7707.img\"><imgdir name=\"QuestInfo\"><int name=\"autoStart\" value=\"1\"/><int name=\"disableAtNPC\" value=\"1\"/></imgdir>"
+                    + "<imgdir name=\"Check\"><imgdir name=\"0\"><int name=\"npc\" value=\"9010000\"/><string name=\"startscript\" value=\"q7707s\"/></imgdir></imgdir></imgdir>");
+
+            check(server.quest.MapleQuest.getInstance(500090L).isInPeriod(), "UTC active quest period passes");
+            check(!server.quest.MapleQuest.getInstance(500091L).isInPeriod(), "UTC future quest period rejected");
+            check(!server.quest.MapleQuest.getInstance(500092L).isInPeriod(), "UTC expired quest period rejected");
+
+            java.io.ByteArrayOutputStream questOut = new java.io.ByteArrayOutputStream();
+            client.MapleClient qClient = new client.MapleClient((body, reason) -> questOut.write(body), msg -> { }, 0, 0, 0);
+            client.MapleCharacter qPlayer = new client.MapleCharacter(qClient, (client.CharacterStore.Stored) PacketCases.stored(42L));
+            qClient.setGameSession(new net.server.channel.ClassicGameSession(qPlayer, 0, (p, reason) -> questOut.write(p)));
+            qClient.setLoggedIn(true);
+            net.MaplePacketHandler qHandler = net.PacketProcessor.getProcessor(0, 0).getHandler(RecvOpcode.QUEST_ACTION.getValue());
+
+            qClient.setPacketHandled(true);
+            qHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                    .opcode(RecvOpcode.QUEST_ACTION).u8(0).u32(1000L).u32(0L).bytes()), qClient);
+            check(!qClient.isPacketHandled(), "QUEST_ACTION 0 with count=0 rejected");
+
+            qClient.setPacketHandled(true);
+            qHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                    .opcode(RecvOpcode.QUEST_ACTION).u8(7).u32(10130L).bytes()), qClient);
+            check(qClient.isPacketHandled(), "QUEST_ACTION 7 result-confirm accepted");
+
+            qClient.setPacketHandled(true);
+            qHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                    .opcode(RecvOpcode.QUEST_ACTION).u8(7).u32(10130L).u8(1).bytes()), qClient);
+            check(!qClient.isPacketHandled(), "QUEST_ACTION 7 with trailing byte rejected");
+
+            boolean rejectedShort = false;
+            try {
+                qHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.QUEST_ACTION).u8(2).u32(10130L).u32(218L).bytes()), qClient);
+            } catch (Exception expected) {
+                rejectedShort = expected.getCause() instanceof IOException || expected instanceof IOException;
+            }
+            check(rejectedShort, "QUEST_ACTION 2 with invalid payload length throws IOException");
+
+            boolean rejectedMissingNpc = false;
+            try {
+                qHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.QUEST_ACTION).u8(6).u32(10130L).u32(218L).u16(0).u16(0).bytes()), qClient);
+            } catch (Exception expected) {
+                rejectedMissingNpc = String.valueOf(expected.getMessage()).contains("Quest NPC 218")
+                        || (expected.getCause() != null && String.valueOf(expected.getCause().getMessage()).contains("Quest NPC 218"));
+            }
+            check(rejectedMissingNpc, "QUEST_ACTION 6 failscript verifies NPC presence on map and consumes pos");
+
+            scripting.npc.NPCScriptManager.speak(qClient, 218, "Busy dialogue");
+            try {
+                for (int[] actQuest : new int[][] { { 4, 7707, 9010000 }, { 5, 10130, 218 }, { 6, 10130, 218 } }) {
+                    qClient.setPacketHandled(true);
+                    qHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                            .opcode(RecvOpcode.QUEST_ACTION).u8(actQuest[0]).u32(actQuest[1]).u32(actQuest[2]).u16(10).u16(20).bytes()), qClient);
+                    check(qClient.isPacketHandled(), "QUEST_ACTION " + actQuest[0] + " while talking silently discarded as handled");
+                }
+            } finally {
+                scripting.npc.NPCScriptManager.dispose(qClient);
+            }
+        });
     }
 
     private static void writeXml(Path file, String content) throws IOException {

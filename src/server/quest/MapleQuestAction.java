@@ -109,22 +109,18 @@ public final class MapleQuestAction {
 
     private static boolean isFor(MapleData entry, CharacterStore.Stored character) {
         int gender = MapleDataTool.getValueInt(entry, "gender", 2);
-        int job = MapleDataTool.getValueInt(entry, "job", 0);
-        return (gender == 2 || gender == character.gender) && (job <= 0 || jobMatches(job, character.runtime.job));
+        long job = Integer.toUnsignedLong(MapleDataTool.getValueInt(entry, "job", 0))
+                | (Integer.toUnsignedLong(MapleDataTool.getValueInt(entry, "jobEx", 0)) << 32);
+        return (gender == 2 || gender == character.gender) && (job == 0L || jobMatches(job, character.runtime.job));
     }
 
-    /** MoopleDEV getJobBy5ByteEncoding: bit 0 beginner, then one bit per first-job branch. The GM jobs get every entry, as in the client. */
-    static boolean jobMatches(int encoded, int job) {
+    /** Client Act/item bitmask (18.11 28B1370): bit (job / 100) in (job | (jobEx << 32)). GM jobs get every entry. */
+    static boolean jobMatches(long encoded, int job) {
         if (job / 100 == 9) {
             return true;
         }
-        int[] branches = { 0, 100, 200, 300, 400, 500 };
-        for (int bit = 0; bit < branches.length; bit++) {
-            if ((encoded & (1 << bit)) != 0 && branches[bit] / 100 == job / 100) {
-                return true;
-            }
-        }
-        return false;
+        int branch = job / 100;
+        return branch >= 0 && branch < 64 && (encoded & (1L << branch)) != 0;
     }
 
     /**

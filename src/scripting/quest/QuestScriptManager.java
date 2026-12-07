@@ -76,7 +76,7 @@ public final class QuestScriptManager {
         try {
             QuestConversation dialogue = new QuestConversation(session, npc, quest, complete);
             if (!dialogue.hasScript() && !hasWindow(session, quest, npc)) {
-                return false;
+                return true;
             }
             NPCScriptManager.begin(c, dialogue, () -> {
                 dialogue.open();

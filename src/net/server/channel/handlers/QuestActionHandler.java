@@ -83,7 +83,7 @@ public final class QuestActionHandler extends AbstractMaplePacketHandler {
             return false;
         }
         long count = Integer.toUnsignedLong(slea.readInt());
-        if (slea.available() != count * 4) {
+        if (count < 1 || slea.available() != count * 4) {
             return false;
         }
         List<Integer> items = new ArrayList<>();
@@ -103,7 +103,8 @@ public final class QuestActionHandler extends AbstractMaplePacketHandler {
         }
         int selection = slea.readInt();
         requireNearby(s, c, questId, npc, complete);
-        return MapleQuest.confirm(c.getPlayer(), questId, npc, complete, false, complete ? selection : -1);
+        MapleQuest.confirm(c.getPlayer(), questId, npc, complete, false, complete ? selection : -1);
+        return true;
     }
 
     private static boolean scriptedStage(ClassicGameSession s, MapleClient c, long questId, SeekableLittleEndianAccessor slea, int action) throws Exception {
@@ -111,10 +112,14 @@ public final class QuestActionHandler extends AbstractMaplePacketHandler {
             return false;
         }
         int npc = slea.readInt();
+        slea.readPos();
         MapleQuest quest = MapleQuest.getInstance(questId);
         // The client also sends these requests by itself, e.g. at login: they must not replace an open dialogue.
-        if (quest == null || quest.text(STAGES[action - 4]).isEmpty() || NPCScriptManager.isTalking(c)) {
+        if (quest == null || quest.text(STAGES[action - 4]).isEmpty()) {
             return false;
+        }
+        if (NPCScriptManager.isTalking(c)) {
+            return true;
         }
         requireNearby(s, c, questId, npc, action != 4);
         return action == 4 ? QuestScriptManager.start(c, questId, npc) : QuestScriptManager.end(c, questId, npc);

@@ -377,7 +377,7 @@ public final class MapleQuest {
                         connection -> ClassicQuests.restoreLost(connection, chr.getRecord(), questId, itemIds));
             } catch (ClassicQuests.Refused refused) {
                 chr.announce(refused.answer, "local_quest_refused");
-                return false;
+                return true;
             }
             if (restored == null) {
                 return false;

@@ -102,20 +102,21 @@ public final class MapleQuestRequirement {
 
     /** The start and end dates of an event; true for every other check. */
     boolean inPeriod() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
         switch (type) {
             case START:
             case START_T:
-                return !java.time.LocalDateTime.now().isBefore(date(data));
+                return !now.isBefore(date(data));
             case END:
             case END_T:
                 // The end minute itself still counts (e.g. 202612162359 is the last minute of the event).
-                return java.time.LocalDateTime.now().isBefore(date(data).plusMinutes(1));
+                return now.isBefore(date(data).plusMinutes(1));
             default:
                 return true;
         }
     }
 
-    /** An event date of Check.img, yyyyMMddHHmm in the server's local time. */
+    /** An event date of Check.img, yyyyMMddHHmm in UTC. */
     static java.time.LocalDateTime date(MapleData node) {
         return java.time.LocalDateTime.parse(MapleDataTool.valueText(node).trim(), java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmm"));
     }

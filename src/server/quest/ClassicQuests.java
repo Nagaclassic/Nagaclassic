@@ -107,7 +107,7 @@ public final class ClassicQuests {
         }
 
         public byte[] packet() {
-            // CWvsContext 2D7F144 -> 2E04790/subtype 1 -> 2E19FC0.
+            // CWvsContext GAME_MESSAGE 0x008B subtype 1 -> 142D6A830 (18.11).
             PacketWriter writer = new PacketWriter().opcode(SendOpcode.GAME_MESSAGE).u8(1).u32(questId);
             if (completed()) {
                 return writer.u8(2).u64(constants.ClassicFormulas.toFileTime(completedMs)).bytes();
@@ -143,7 +143,7 @@ public final class ClassicQuests {
     }
 
     /**
-     * Quest record ex update: GAME_MESSAGE subtype 13 (2E04802 -> 2E1C950): u32 quest record, string value;
+     * Quest record ex update: GAME_MESSAGE subtype 13 (142D6B8A0 -> 142D69AF0, 18.11): u32 quest record, string value;
      * stored by 2E1ABB0 -> 32FC30 into the map that CharacterData mask 16 fills.
      */
     public static byte[] questRecordExPacket(int questRecord, String value) {
@@ -217,6 +217,9 @@ public final class ClassicQuests {
         for (int[] item : startItems(questId, character)) {
             int missing = itemIds.contains(item[0]) ? item[1] - MapleInventoryManipulator.count(connection, character.id, item[0]) : 0;
             if (missing > 0) {
+                if (character.runtime.hp <= 0) {
+                    throw new Refused("Incapacitated", QuestPackets.error(QuestPackets.INCAPACITATED));
+                }
                 try {
                     restored.items.addAll(MapleInventoryManipulator.add(connection, character, item[0], missing));
                 } catch (ItemStore.FullInventoryException full) {
@@ -433,11 +436,14 @@ public final class ClassicQuests {
                     }
                     for (MapleQuestAction.ItemEntry entry : items) {
                         if (entry.count > 0) {
+                            if (character.runtime.hp <= 0) {
+                                throw new Refused("Incapacitated", QuestPackets.error(QuestPackets.INCAPACITATED));
+                            }
                             try {
                                 changes.addAll(MapleInventoryManipulator.add(connection, character, entry.itemId, entry.count));
                                 gains.add(new int[] { entry.itemId, entry.count });
                             } catch (ItemStore.FullInventoryException full) {
-                                throw new Refused(full.getMessage(), QuestPackets.inventoryFull(questId, false));
+                                throw new Refused(full.getMessage(), QuestPackets.inventoryFull(questId, !complete));
                             }
                         }
                     }

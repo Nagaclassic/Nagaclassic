@@ -37,6 +37,9 @@ final class QuestDbCases {
         c.put("quest.db.secondJob", () -> WzCases.withFixtures(QuestDbCases::secondJob));
         c.put("quest.db.rewards", () -> WzCases.withFixtures(QuestDbCases::rewards));
         c.put("quest.resultPackets", QuestDbCases::resultPackets);
+        c.put("quest.resultPackets.classic", QuestDbCases::resultPacketsClassic);
+        c.put("quest.db.jobEx", QuestDbCases::jobEx);
+        c.put("quest.db.errorPaths", () -> WzCases.withFixtures(QuestDbCases::errorPaths));
         c.put("quest.dialogue.pages", () -> WzCases.withFixtures(QuestDbCases::dialoguePages));
     }
 
@@ -195,6 +198,82 @@ final class QuestDbCases {
                 tools.PacketIO.hex(Reflect.bytes("tools.packets.StatPackets", "fame", t(int.class), 13)),
                 tools.PacketIO.hex(Reflect.bytes("tools.packets.StatPackets", "fameGained", t(int.class), -3)),
                 "login fame=" + java.nio.ByteBuffer.wrap(loginRecord(13)).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(85)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Verified 18.11 QUEST_RESULT (0x02DC) and GAME_MESSAGE (0x008B) quest record packets. */
+    private static byte[] resultPacketsClassic() throws Exception {
+        String packets = "tools.packets.QuestPackets";
+        Object completed = Reflect.make("server.quest.ClassicQuests$Progress", t(long.class, long.class, long.class, String.class),
+                20100L, 1700000000000L, 0L, "");
+        return String.join("\n",
+                tools.PacketIO.hex(Reflect.bytes(packets, "success", t(long.class, int.class, long.class), 20100L, 313, 20101L)),
+                tools.PacketIO.hex(Reflect.bytes(packets, "error", t(int.class), 0x0D)),
+                tools.PacketIO.hex(Reflect.bytes(packets, "inventoryFull", t(long.class, boolean.class), 1001L, true)),
+                tools.PacketIO.hex(Reflect.bytes(packets, "inventoryFull", t(long.class, boolean.class), 1001L, false)),
+                tools.PacketIO.hex(Reflect.bytes(packets, "error", t(int.class), 0x0F)),
+                tools.PacketIO.hex(Reflect.bytes(packets, "error", t(int.class), 0x10)),
+                tools.PacketIO.hex(Reflect.bytes(packets, "error", t(int.class), 0x12)),
+                tools.PacketIO.hex(Reflect.bytes(packets, "error", t(int.class), 0x1A)),
+                tools.PacketIO.hex(Reflect.bytes(QUESTS, "questInfoPacket", t(long.class, String.class), 20100L, "005")),
+                tools.PacketIO.hex((byte[]) completed.getClass().getMethod("packet").invoke(completed)),
+                tools.PacketIO.hex(Reflect.bytes(QUESTS, "forfeitPacket", t(long.class), 20100L)),
+                tools.PacketIO.hex(Reflect.bytes(QUESTS, "questRecordExPacket", t(int.class, String.class), 10000, "k=v")))
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** 64-bit job | (jobEx << 32) reward filtering matching 18.11 0x1428B1370 (including quest 10308 masks). */
+    private static byte[] jobEx() throws Exception {
+        long mageShoes = Integer.toUnsignedLong(4198404) | (Integer.toUnsignedLong(1) << 32);
+        long bowShoes = Integer.toUnsignedLong(8200) | (Integer.toUnsignedLong(2) << 32);
+        long highBit31 = Integer.toUnsignedLong(0x80000000);
+        StringBuilder out = new StringBuilder();
+        for (long mask : new long[] { mageShoes, bowShoes, highBit31 }) {
+            out.append(mask).append(':');
+            for (int job : new int[] { 0, 100, 200, 300, 900, 3100, 3200, 3300 }) {
+                boolean matched = (Boolean) Reflect.call("server.quest.MapleQuestAction", "jobMatches", t(long.class, int.class), mask, job);
+                out.append(' ').append(job).append('=').append(matched);
+            }
+            out.append('\n');
+        }
+        return out.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Start full-inventory flag (startItems=1) and incapacitated (0x1A) quest refusals. */
+    private static byte[] errorPaths() throws Exception {
+        StringBuilder out = new StringBuilder();
+        Object[][] fullEtc = new Object[client.inventory.ItemStore.CAPACITY][];
+        for (int i = 0; i < fullEtc.length; i++) {
+            fullEtc[i] = new Object[] { 100L + i, 4L, (long) (i + 1), 4000000L, 1L };
+        }
+        FakeJdbc startFullDb = quests().rows("SELECT inventoryitemid,inventorytype", fullEtc)
+                .rows("COALESCE(SUM(quantity)", new Object[] { 0L });
+        out.append("startFull=").append(result(character(100, 10, false), 8000, 2110, false, false, -1, startFullDb)).append('\n');
+
+        Object deadChar = Reflect.make("client.CharacterStore$Stored", t(long.class, long.class, String.class, int.class, long.class, int.class, int.class, int.class, int.class,
+                Map.class, Map.class, Reflect.type("client.GameRuntimeStore$Snapshot"), boolean.class, int.class),
+                42L, 9L, "Walker", 33, 100000000L, 0, 1, 20000, 30000, new java.util.TreeMap<>(), new java.util.TreeMap<>(),
+                PacketCases.snapshot(100, 0, 400, 50, 60, 10), false, 0);
+        FakeJdbc completeDeadDb = quests().rowsFor("SELECT quest, CASE", 1000, new Object[] { 1000L, null, 5L })
+                .rows("SELECT queststatusid FROM queststatus", new Object[] { 5L })
+                .rowsFor("SELECT progress FROM questprogress", 100100, new Object[] { "3" })
+                .rows("SELECT progress FROM questprogress", new Object[] { "3" });
+        out.append("completeDead=").append(result(deadChar, 1000, 2100, true, false, -1, completeDeadDb)).append('\n');
+
+        String restoreDead;
+        try {
+            Reflect.call(QUESTS, "restoreLost", t(Connection.class, Reflect.type("client.CharacterStore$Stored"), long.class, java.util.List.class),
+                    reward(null, 3, 0).connection(), deadChar, 8000L, java.util.Arrays.asList(4031138));
+            restoreDead = "ok";
+        } catch (Exception failure) {
+            Throwable cause = failure instanceof java.lang.reflect.InvocationTargetException ? failure.getCause() : failure;
+            if (cause instanceof server.quest.ClassicQuests.Refused) {
+                restoreDead = "answer " + tools.PacketIO.hex(((server.quest.ClassicQuests.Refused) cause).answer);
+            } else {
+                throw failure;
+            }
+        }
+        out.append("restoreDead=").append(restoreDead).append('\n');
+        return out.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     /** A beginner's character record at login; the fame is the u32 at 85, between EXP and map. */
