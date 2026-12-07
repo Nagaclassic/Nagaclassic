@@ -35,7 +35,7 @@ public final class AutobanManager {
     private static final Object RECORD_LOCK = new Object();
 
     /**
-     * One observation (Beleg), immutable: rule and rule version, account and character, map and channel, server
+     * One observation, immutable: rule and rule version, account and character, map and channel, server
      * time, the relevant object/skill IDs, the observed values, the limits applied, and what the handler did with
      * the action (rejected or allowed).
      */
