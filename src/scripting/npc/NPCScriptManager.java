@@ -108,4 +108,21 @@ public final class NPCScriptManager {
         }
         return true;
     }
+
+    /** Starts an item script (scripts/item/&lt;scriptName&gt;.js) using the item's NPC dialogue portrait. */
+    public static boolean startItemScript(MapleClient c, int npc, String scriptName) throws IOException {
+        try {
+            NPCConversationManager cm = new NPCConversationManager(
+                    c.getGameSession(), npc, scripting.AbstractScriptManager.Kind.ITEM, scriptName, false);
+            if (!cm.exists()) {
+                return false;
+            }
+            begin(c, cm, () -> cm.open("start"));
+            return true;
+        } catch (Exception failure) {
+            LOG.log(Level.WARNING, "Item script failed: " + scriptName, failure);
+            speak(c, npc, "This item cannot be used right now.");
+            return true;
+        }
+    }
 }

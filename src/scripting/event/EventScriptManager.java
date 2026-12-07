@@ -43,6 +43,7 @@ import scripting.AbstractScriptManager;
 public final class EventScriptManager {
 
     private static final Map<Long, EventInstanceManager> ACTIVE = new ConcurrentHashMap<>();
+    private static final Map<String, EventInstanceManager> CHANNEL_EVENTS = new ConcurrentHashMap<>();
     private static final ScheduledThreadPoolExecutor WORKER = worker();
 
     private EventScriptManager() {
@@ -66,8 +67,19 @@ public final class EventScriptManager {
         return start(leader, AbstractScriptManager.Kind.EVENT, name);
     }
 
+    public static boolean isEventActive(int channel, String name) {
+        return CHANNEL_EVENTS.containsKey(channel + ":" + name);
+    }
+
+    public static EventInstanceManager getActiveInstance(ClassicGameSession session) {
+        EventInstanceManager inst = ACTIVE.get(id(session));
+        return inst != null && !inst.isClosed() ? inst : null;
+    }
+
     private static boolean start(ClassicGameSession leader, AbstractScriptManager.Kind kind, String name) {
-        if (!AbstractScriptManager.exists(kind, name) || ACTIVE.containsKey(id(leader)) || MapleParty.eventParty(leader).isEmpty()) {
+        String slotKey = leader.currentChannel() + ":" + name;
+        if (!AbstractScriptManager.exists(kind, name) || ACTIVE.containsKey(id(leader))
+                || CHANNEL_EVENTS.containsKey(slotKey) || MapleParty.eventParty(leader).isEmpty()) {
             return false;
         }
         WORKER.execute(() -> open(leader, kind, name));
@@ -75,8 +87,11 @@ public final class EventScriptManager {
     }
 
     private static void open(ClassicGameSession leader, AbstractScriptManager.Kind kind, String name) {
+        int channel = leader.currentChannel();
+        String slotKey = channel + ":" + name;
         List<ClassicGameSession> party = MapleParty.eventParty(leader);
-        if (party.isEmpty() || party.stream().anyMatch(member -> ACTIVE.containsKey(id(member)))) {
+        if (party.isEmpty() || CHANNEL_EVENTS.containsKey(slotKey)
+                || party.stream().anyMatch(member -> ACTIVE.containsKey(id(member)))) {
             return;
         }
         List<EventInstanceManager.Member> members = new ArrayList<>();
@@ -98,12 +113,30 @@ public final class EventScriptManager {
                 public void warp(long map, int portal) throws Exception {
                     session.warpInEvent(map, portal);
                 }
+
+                public void gainExp(long exp) throws Exception {
+                    session.getPlayer().gainExp(exp);
+                }
+
+                public boolean gainItem(int itemId, int quantity) throws Exception {
+                    return server.MapleInventoryManipulator.addById(session.getPlayer().getClient(), itemId, (short) quantity);
+                }
+
+                public void removeAll(int itemId) throws Exception {
+                    server.MapleInventoryManipulator.removeAll(session.getPlayer().getClient(), itemId);
+                }
+
+                public void sendMessage(int type, String message) throws Exception {
+                    session.sendSocial(tools.packets.StatPackets.chatMessage(type, message), "event_notice");
+                }
             });
         }
-        EventInstanceManager instance = new EventInstanceManager(kind, name, members, WORKER, closed -> {
+        EventInstanceManager instance = new EventInstanceManager(kind, name, members, channel, WORKER, closed -> {
+            CHANNEL_EVENTS.remove(slotKey, closed);
             party.forEach(member -> ACTIVE.remove(id(member), closed));
             party.forEach(EventScriptManager::refreshVisibility);
         });
+        CHANNEL_EVENTS.put(slotKey, instance);
         for (ClassicGameSession member : party) {
             ACTIVE.put(id(member), instance);
         }

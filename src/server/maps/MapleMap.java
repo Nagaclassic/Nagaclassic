@@ -255,6 +255,10 @@ public class MapleMap {
         /** A drop appears: falling from its source (kill) or already lying there (field entry). */
         default void dropEnter(MapleMapItem item, boolean falling) throws Exception { }
         default void dropLeave(MapleMapItem item, int leaveType, long characterId) throws Exception { }
+        default void reactorEnter(MapleReactor reactor) throws Exception { }
+        default void reactorStateChanged(MapleReactor reactor, int frameDelay, int eventIdx) throws Exception { }
+        default void reactorLeave(MapleReactor reactor) throws Exception { }
+        default void chatMessage(int type, String message) throws Exception { }
     }
 
     /** Pickup outcome; only TAKEN removes the drop. */
@@ -312,6 +316,7 @@ public class MapleMap {
     private final Map<Long, Membership> members = new LinkedHashMap<>();
     private final Map<Long, MapleMapItem> items = new LinkedHashMap<>();
     private final Map<Long, MapleNPC> npcs = new LinkedHashMap<>();
+    private final Map<Long, MapleReactor> reactors = new LinkedHashMap<>();
     private final ArrayDeque<Delivery> events = new ArrayDeque<>();
     private boolean delivering, lifeLoaded;
     private long respawnMillis;
@@ -342,6 +347,10 @@ public class MapleMap {
         for (ClassicMaps.Npc life : data.npcs) {
             MapleNPC npc = new MapleNPC(nextObjectId(), life);
             npcs.put(npc.getMapObjectId(), npc);
+        }
+        for (ClassicMaps.Reactor spawn : data.reactors) {
+            MapleReactor reactor = new MapleReactor(nextObjectId(), spawn, MapleReactorFactory.getStats(spawn.id));
+            reactors.put(reactor.getObjectId(), reactor);
         }
         lifeLoaded = true;
     }
@@ -398,6 +407,9 @@ public class MapleMap {
                 if (monster.getController() == characterId) enqueue(member, l -> l.controller(snapshot, true));
             }
             for (MapleMapItem item : items.values()) enqueue(member, l -> l.dropEnter(item, false));
+            for (MapleReactor reactor : reactors.values()) {
+                if (reactor.isAlive()) enqueue(member, l -> l.reactorEnter(reactor));
+            }
         }
     }
 
@@ -650,18 +662,196 @@ public class MapleMap {
 
     /**
      * MoopleDEV spawnItemDrop for an item a character dropped (ffaDrop, playerDrop): it falls from the
-     * character and lies free for all until it expires.
+     * character and lies free for all until it expires, unless a drop-triggered reactor consumes it.
      */
     public void spawnPlayerDrop(long characterId, long characterObjectId, int itemId, int quantity, Point position) {
         if (itemId == 0 || quantity <= 0) throw new IllegalArgumentException("Invalid player drop");
         long now = System.currentTimeMillis();
+        MapleReactor triggered = null;
+        MapleCharacter triggerActor = null;
         synchronized (lifeLock) {
-            MapleMapItem item = new MapleMapItem(nextObjectId(), itemId, quantity, characterId, MapleMapItem.FREE_FOR_ALL,
-                    0, position.x, position.y, characterObjectId, position.x, position.y, now);
+            for (MapleReactor reactor : reactors.values()) {
+                if (!reactor.isAlive()) continue;
+                List<MapleReactorStats.StateEvent> evs = reactor.getStats().eventsFor(reactor.getState());
+                for (int i = 0; i < evs.size(); i++) {
+                    MapleReactorStats.StateEvent ev = evs.get(i);
+                    if (ev.matchesDrop(reactor.getPosition(), itemId, quantity, position)) {
+                        reactor.setState(ev.nextState);
+                        int eventIdx = i;
+                        broadcast(l -> l.reactorStateChanged(reactor, 0, eventIdx));
+                        if (!reactor.getStats().hasEvents(ev.nextState)) {
+                            triggered = reactor;
+                            Membership m = members.get(characterId);
+                            triggerActor = m == null ? null : m.character;
+                        }
+                        break;
+                    }
+                }
+                if (triggered != null) break;
+            }
+            if (triggered == null) {
+                MapleMapItem item = new MapleMapItem(nextObjectId(), itemId, quantity, characterId, MapleMapItem.FREE_FOR_ALL,
+                        0, position.x, position.y, characterObjectId, position.x, position.y, now);
+                items.put(item.objectId, item);
+                broadcast(l -> l.dropEnter(item, true));
+                TIMER.schedule(() -> expire(item), MapleMapItem.EXPIRY_MILLIS, TimeUnit.MILLISECONDS);
+            }
+        }
+        if (triggered != null && triggerActor != null) {
+            scripting.reactor.ReactorScriptManager.act(triggerActor.getClient(), this, triggered);
+        }
+    }
+
+    /** Handles C2S REACTOR_HIT (type 0), running reactor script + optional respawn when reaching a terminal state. */
+    public void hitReactor(MapleCharacter player, long objectId, int action, int delay) {
+        MapleReactor finished = null;
+        synchronized (lifeLock) {
+            if (!members.containsKey(player.getId())) return;
+            MapleReactor reactor = reactors.get(objectId);
+            if (reactor == null || !reactor.isAlive()) return;
+            List<MapleReactorStats.StateEvent> evs = reactor.getStats().eventsFor(reactor.getState());
+            for (int i = 0; i < evs.size(); i++) {
+                MapleReactorStats.StateEvent ev = evs.get(i);
+                if (ev.type == MapleReactorStats.TYPE_HIT) {
+                    reactor.setState(ev.nextState);
+                    int eventIdx = i;
+                    broadcast(l -> l.reactorStateChanged(reactor, delay, eventIdx));
+                    if (!reactor.getStats().hasEvents(ev.nextState)) {
+                        finished = reactor;
+                        if (reactor.getDelaySeconds() >= 0) {
+                            TIMER.schedule(() -> destroyAndScheduleRespawn(reactor), 600, TimeUnit.MILLISECONDS);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (finished != null) {
+            scripting.reactor.ReactorScriptManager.act(player.getClient(), this, finished);
+        }
+    }
+
+    private void destroyAndScheduleRespawn(MapleReactor reactor) {
+        synchronized (lifeLock) {
+            if (!reactor.isAlive()) return;
+            reactor.setAlive(false);
+            broadcast(l -> l.reactorLeave(reactor));
+            int respawnSec = reactor.getDelaySeconds();
+            if (respawnSec > 0) {
+                TIMER.schedule(() -> {
+                    synchronized (lifeLock) {
+                        reactor.setState((byte) 0);
+                        reactor.setAlive(true);
+                        broadcast(l -> l.reactorEnter(reactor));
+                    }
+                }, respawnSec * 1000L, TimeUnit.MILLISECONDS);
+            }
+        }
+    }
+
+    /** Drops one free-for-all item at position (used by reactor scripts and PQ generators). */
+    public void spawnReactorDrop(long ownerId, int itemId, int quantity, Point position) {
+        if (itemId <= 0 || quantity <= 0) return;
+        long now = System.currentTimeMillis();
+        synchronized (lifeLock) {
+            MapleMapItem item = new MapleMapItem(nextObjectId(), itemId, quantity, ownerId, MapleMapItem.FREE_FOR_ALL,
+                    0, position.x, position.y, 0, position.x, position.y, now);
             items.put(item.objectId, item);
             broadcast(l -> l.dropEnter(item, true));
             TIMER.schedule(() -> expire(item), MapleMapItem.EXPIRY_MILLIS, TimeUnit.MILLISECONDS);
         }
+    }
+
+    /** Spawns a temporary (non-respawning) monster at (x, y) and assigns a controller. */
+    public long spawnTempMonster(int templateId, int x, int y) {
+        try {
+            MapleMonsterStats stats = MapleLifeFactory.getSupportedMonsterStats(templateId);
+            if (stats == null) return 0;
+            synchronized (lifeLock) {
+                loadLife();
+                SpawnPoint sp = new SpawnPoint(new ClassicMaps.Mob(templateId, x, y, 0, 0, -1), stats);
+                MapleMonster monster = sp.getMonster(nextObjectId());
+                if (!members.isEmpty()) monster.setController(members.keySet().iterator().next());
+                monsters.put(monster.getMapObjectId(), monster);
+                MonsterSnapshot snapshot = new MonsterSnapshot(monster);
+                broadcast(l -> l.spawn(snapshot));
+                if (monster.getController() != 0) {
+                    enqueue(members.get(monster.getController()), l -> l.controller(snapshot, true));
+                }
+                return monster.getMapObjectId();
+            }
+        } catch (IOException failure) {
+            LOG.log(Level.WARNING, "Failed spawning monster " + templateId + " on map " + mapid, failure);
+            return 0;
+        }
+    }
+
+    /** Clears all drops currently lying on the map. */
+    public void clearDrops() {
+        synchronized (lifeLock) {
+            for (MapleMapItem item : new ArrayList<>(items.values())) {
+                items.remove(item.objectId);
+                broadcast(l -> l.dropLeave(item, DropPackets.LEAVE_EXPIRED, 0));
+            }
+        }
+    }
+
+    /** Returns the current state of the first reactor matching reactorId, or -1 if absent. */
+    public int getReactorState(int reactorId) {
+        synchronized (lifeLock) {
+            for (MapleReactor reactor : reactors.values()) {
+                if (reactor.getId() == reactorId) return reactor.getState() & 0xff;
+            }
+            return -1;
+        }
+    }
+
+    /** Sets the state of all reactors matching reactorId and broadcasts the transition. */
+    public int setReactorState(int reactorId, byte state) {
+        int updated = 0;
+        synchronized (lifeLock) {
+            for (MapleReactor reactor : reactors.values()) {
+                if (reactor.getId() != reactorId) continue;
+                reactor.setAlive(true);
+                reactor.setState(state);
+                broadcast(l -> l.reactorStateChanged(reactor, 0, 0));
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    /** Resets every reactor on the map to state 0 and respawns destroyed ones. */
+    public void resetReactors() {
+        synchronized (lifeLock) {
+            for (MapleReactor reactor : reactors.values()) {
+                boolean wasAlive = reactor.isAlive();
+                reactor.setState((byte) 0);
+                reactor.setAlive(true);
+                if (!wasAlive) {
+                    broadcast(l -> l.reactorEnter(reactor));
+                } else {
+                    broadcast(l -> l.reactorStateChanged(reactor, 0, 0));
+                }
+            }
+        }
+    }
+
+    /** Broadcasts a chat-log notice to every session currently in this map's life view. */
+    public void broadcastMessage(int type, String message) {
+        synchronized (lifeLock) {
+            broadcast(l -> l.chatMessage(type, message));
+        }
+    }
+
+    /** Counts characters currently on this map whose position falls inside the given rectangle. */
+    public synchronized int countPlayersInArea(int x1, int y1, int x2, int y2) {
+        int count = 0;
+        for (MapleCharacter chr : characters) {
+            Point p = chr.getPosition();
+            if (p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2) count++;
+        }
+        return count;
     }
 
     /** Equipment the client can receive: a supported slot whose Character.wz item exists and is not cash. */

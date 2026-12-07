@@ -5,9 +5,12 @@ import java.io.IOException;
 import server.life.MonsterSnapshot;
 import server.maps.MapleMap;
 import server.maps.MapleMapItem;
+import server.maps.MapleReactor;
 import server.quest.ClassicQuests;
 import tools.packets.DropPackets;
 import tools.packets.MobPackets;
+import tools.packets.ReactorPackets;
+import tools.packets.StatPackets;
 
 /**
  * A session's membership in its map's monsters and drops (MapleMap.LifeListener): turns map events into
@@ -87,6 +90,22 @@ public final class FieldLife {
 
             @Override public void dropLeave(MapleMapItem item, int leaveType, long characterId) throws IOException {
                 deliver(entered, DropPackets.leave(item.objectId, leaveType, characterId), "drop_leave");
+            }
+
+            @Override public void reactorEnter(MapleReactor reactor) throws IOException {
+                deliver(entered, ReactorPackets.spawn(reactor), "reactor_enter");
+            }
+
+            @Override public void reactorStateChanged(MapleReactor reactor, int frameDelay, int eventIdx) throws IOException {
+                deliver(entered, ReactorPackets.hit(reactor, frameDelay, eventIdx), "reactor_hit");
+            }
+
+            @Override public void reactorLeave(MapleReactor reactor) throws IOException {
+                deliver(entered, ReactorPackets.destroy(reactor), "reactor_leave");
+            }
+
+            @Override public void chatMessage(int type, String message) throws IOException {
+                deliver(entered, StatPackets.chatMessage(type, message), "map_chat_notice");
             }
         });
     }

@@ -64,9 +64,13 @@ public final class PortalScriptManager {
             AbstractScriptManager script = AbstractScriptManager.open(AbstractScriptManager.Kind.PORTAL, portal.script, "pi", api);
             if (script == null) {
                 LOG.warning("Portal script unavailable: " + portal.script);
+                session.getSend().packet(tools.packets.InventoryPackets.acknowledgeAction(), "local_portal_missing");
                 return true;
             }
-            script.call("enter", api);
+            Object result = script.call("enter", api);
+            if (Boolean.FALSE.equals(result)) {
+                session.getSend().packet(tools.packets.InventoryPackets.acknowledgeAction(), "local_portal_blocked");
+            }
         } catch (Exception failure) {
             LOG.log(Level.WARNING, "Portal script failed: " + portal.script, failure);
         }

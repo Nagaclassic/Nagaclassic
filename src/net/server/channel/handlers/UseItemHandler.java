@@ -47,7 +47,14 @@ public final class UseItemHandler extends AbstractMaplePacketHandler {
             s.getSend().packet(InventoryPackets.acknowledgeAction(), "local_use_item_malformed");
             return false;
         }
-        server.MapleItemInformationProvider.Recovery recovery = server.MapleItemInformationProvider.getInstance().getRecovery(itemId);
+        server.MapleItemInformationProvider ii = server.MapleItemInformationProvider.getInstance();
+        server.MapleItemInformationProvider.ItemScript itemScript = ii.getItemScript(itemId);
+        if (itemScript != null) {
+            s.getSend().packet(InventoryPackets.acknowledgeAction(), "local_use_item_script");
+            scripting.npc.NPCScriptManager.startItemScript(c, itemScript.npc, itemScript.script);
+            return true;
+        }
+        server.MapleItemInformationProvider.Recovery recovery = ii.getRecovery(itemId);
         server.MapleStatEffect buff = server.MapleStatEffect.item(itemId);
         if (recovery == null || recovery.other || ((recovery.hp | recovery.mp | recovery.hpPercent | recovery.mpPercent) == 0 && buff == null)) {
             // Cures and teleports need their own effects.

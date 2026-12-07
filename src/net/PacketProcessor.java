@@ -170,6 +170,8 @@ public final class PacketProcessor {
             registerHandler(RecvOpcode.ADMIN_COMMAND, new AdminCommandHandler());
             registerHandler(RecvOpcode.NPC_TALK, new NPCTalkHandler());
             registerHandler(RecvOpcode.NPC_TALK_MORE, new NPCMoreTalkHandler());
+            registerHandler(RecvOpcode.NPC_SHOP_ACTION, new net.server.channel.handlers.NpcShopHandler());
+            registerHandler(RecvOpcode.REACTOR_HIT, new net.server.channel.handlers.ReactorHitHandler());
             registerHandler(RecvOpcode.STORAGE, new net.server.channel.handlers.StorageHandler());
             registerHandler(RecvOpcode.QUEST_ACTION, new QuestActionHandler());
             registerHandler(RecvOpcode.CRAFTING_REQUEST, new net.server.channel.handlers.CraftingHandler());

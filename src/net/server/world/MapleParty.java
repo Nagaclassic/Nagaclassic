@@ -232,6 +232,57 @@ public final class MapleParty {
         }
     }
 
+    /** Whether characterId is currently in a party and is its leader. */
+    public static boolean isLeader(long characterId) {
+        synchronized (LOCK) {
+            MapleParty party = PARTIES.get(characterId);
+            return party != null && party.leader == characterId;
+        }
+    }
+
+    /** Current member count of characterId's party, or 0 if not in one. */
+    public static int sizeOf(long characterId) {
+        synchronized (LOCK) {
+            MapleParty party = PARTIES.get(characterId);
+            return party == null ? 0 : party.members.size();
+        }
+    }
+
+    /**
+     * Validates GMS-like PQ entry preconditions for {@code leader}: returns {@code "OK"},
+     * {@code "NO_PARTY"}, {@code "NOT_LEADER"}, {@code "WRONG_SIZE"}, {@code "MISSING_MEMBER"}, or
+     * {@code "WRONG_LEVEL"}.
+     */
+    public static String checkParty(ClassicGameSession leader, int minSize, int maxSize, int minLevel, int maxLevel) {
+        CharacterStore.Stored character = leader.currentCharacter();
+        synchronized (LOCK) {
+            MapleParty party = PARTIES.get(character.id);
+            if (party == null) {
+                return "NO_PARTY";
+            }
+            if (party.leader != character.id) {
+                return "NOT_LEADER";
+            }
+            int size = party.members.size();
+            if (size < minSize || size > maxSize) {
+                return "WRONG_SIZE";
+            }
+            List<ClassicGameSession> members = peers(party, 0);
+            if (members.size() != size || members.stream().anyMatch(member ->
+                    !member.inField() || member.currentChannel() != leader.currentChannel()
+                    || member.currentCharacter().map != character.map)) {
+                return "MISSING_MEMBER";
+            }
+            for (ClassicGameSession member : members) {
+                int lv = member.getPlayer().getLevel();
+                if (lv < minLevel || lv > maxLevel) {
+                    return "WRONG_LEVEL";
+                }
+            }
+            return "OK";
+        }
+    }
+
     /** The leader's party when all members (at least two) are online in the leader's field, else empty. */
     public static List<ClassicGameSession> eventParty(ClassicGameSession leader) {
         CharacterStore.Stored character = leader.currentCharacter();

@@ -238,8 +238,25 @@ public final class MapleInventoryManipulator {
 
     /** MoopleDEV checkSpace. */
     public static boolean checkSpace(MapleClient c, int itemId, int quantity) throws Exception {
+        if (quantity <= 0) {
+            return false;
+        }
+        long characterId = c.getPlayer().getRecord().id;
         try (Connection connection = DatabaseConnection.getConnection()) {
-            return ItemStore.fits(connection, c.getPlayer().getRecord().id, itemId, quantity, RULES);
+            if (isEquipment(itemId)) {
+                int free = 0;
+                boolean[] occupied = new boolean[25];
+                for (InventoryStore.Equipment piece : InventoryStore.equipment(connection, characterId, false)) {
+                    if (piece.position() > 0 && piece.position() <= 24) {
+                        occupied[piece.position()] = true;
+                    }
+                }
+                for (int slot = 1; slot <= 24; slot++) {
+                    if (!occupied[slot]) free++;
+                }
+                return free >= quantity;
+            }
+            return ItemStore.fits(connection, characterId, itemId, quantity, RULES);
         }
     }
 
@@ -400,5 +417,14 @@ public final class MapleInventoryManipulator {
         if (!restricted && map != null) {
             map.spawnPlayerDrop(character.id, c.getPlayer().getObjectId(), itemId, quantity, c.getPlayer().getPosition());
         }
+    }
+
+    /** Removes all owned stackable copies of itemId (used at PQ start/exit to clear passes/coupons/seeds). */
+    public static int removeAll(MapleClient c, int itemId) throws Exception {
+        int owned = c.getPlayer().getItemQuantity(itemId, false);
+        if (owned > 0 && removeById(c, itemId, owned)) {
+            return owned;
+        }
+        return 0;
     }
 }

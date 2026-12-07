@@ -58,6 +58,15 @@ public final class ClassicMaps {
 
         public final int template, x, y, foothold, direction, mobTime;
 
+        public Mob(int template, int x, int y, int foothold, int direction, int mobTime) {
+            this.template = template;
+            this.x = x;
+            this.y = y;
+            this.foothold = foothold;
+            this.direction = direction;
+            this.mobTime = mobTime;
+        }
+
         Mob(MapleData life) {
             template = MapleDataTool.getValueInt(life, "id", 0);
             x = MapleDataTool.getValueInt(life, "x", 0);
@@ -65,6 +74,22 @@ public final class ClassicMaps {
             foothold = MapleDataTool.getValueInt(life, "fh", 0);
             direction = MapleDataTool.getValueInt(life, "f", 0);
             mobTime = MapleDataTool.getValueInt(life, "mobTime", 0);
+        }
+    }
+
+    public static final class Reactor {
+
+        public final int id, x, y, reactorTime;
+        public final boolean facesLeft;
+        public final String name;
+
+        Reactor(MapleData node) {
+            id = MapleDataTool.getValueInt(node, "id", 0);
+            x = MapleDataTool.getValueInt(node, "x", 0);
+            y = MapleDataTool.getValueInt(node, "y", 0);
+            facesLeft = MapleDataTool.getValueInt(node, "f", 0) != 0;
+            reactorTime = MapleDataTool.getValueInt(node, "reactorTime", -1);
+            name = MapleDataTool.getValueText(node, "name", "");
         }
     }
 
@@ -80,6 +105,7 @@ public final class ClassicMaps {
         public final List<Portal> portals;
         public final List<Npc> npcs;
         public final List<Mob> mobs;
+        public final List<Reactor> reactors;
 
         MapData(long id, MapleData root) {
             this.id = id;
@@ -110,9 +136,22 @@ public final class ClassicMaps {
                         ms.add(new Mob(e));
                 }
             }
+            List<Reactor> rs = new ArrayList<>();
+            MapleData reactorNode = child(root, "reactor");
+            if (reactorNode != null) {
+                for (MapleData e : reactorNode.getChildren()) {
+                    if (e.getType() == MapleDataType.PROPERTY) {
+                        Reactor r = new Reactor(e);
+                        if (r.id > 0) {
+                            rs.add(r);
+                        }
+                    }
+                }
+            }
             portals = Collections.unmodifiableList(ps);
             npcs = Collections.unmodifiableList(ns);
             mobs = Collections.unmodifiableList(ms);
+            reactors = Collections.unmodifiableList(rs);
         }
 
         public Portal portal(int index) throws IOException {

@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -53,27 +54,38 @@ public final class EventInstanceManager {
         boolean available();
 
         void warp(long map, int portal) throws Exception;
+
+        void gainExp(long exp) throws Exception;
+
+        boolean gainItem(int itemId, int quantity) throws Exception;
+
+        void removeAll(int itemId) throws Exception;
+
+        void sendMessage(int type, String message) throws Exception;
     }
 
     private static final Logger LOG = Logger.getLogger(EventInstanceManager.class.getName());
     private static final long MAX_DELAY = TimeUnit.HOURS.toMillis(1);
     private final String name;
     private final AbstractScriptManager.Kind kind;
+    private final int channel;
     private final ScheduledExecutorService worker;
     private final Consumer<EventInstanceManager> cleanup;
     private final Map<Long, Member> members = new LinkedHashMap<>();
-    private final Map<String, String> properties = new LinkedHashMap<>();
+    private final Map<String, String> properties = new ConcurrentHashMap<>();
     private final Map<String, ScheduledFuture<?>> schedules = new LinkedHashMap<>();
+    private AbstractScriptManager.Api sharedApi;
     private AbstractScriptManager script;
     private ScheduledFuture<?> timeout;
     private boolean closed, opened;
 
-    public EventInstanceManager(AbstractScriptManager.Kind kind, String name, List<? extends Member> party, ScheduledExecutorService worker, Consumer<EventInstanceManager> cleanup) {
+    public EventInstanceManager(AbstractScriptManager.Kind kind, String name, List<? extends Member> party, int channel, ScheduledExecutorService worker, Consumer<EventInstanceManager> cleanup) {
         if (kind != AbstractScriptManager.Kind.EVENT) {
             throw new IllegalArgumentException("Expected event script");
         }
         this.kind = kind;
         this.name = name;
+        this.channel = channel;
         this.worker = worker;
         this.cleanup = cleanup;
         for (Member member : party) {
@@ -81,6 +93,24 @@ public final class EventInstanceManager {
                 throw new IllegalArgumentException("Duplicate event member");
             }
         }
+    }
+
+    public synchronized AbstractScriptManager.Api getEventApi() {
+        if (sharedApi == null) {
+            sharedApi = api();
+        }
+        return sharedApi;
+    }
+
+    public String getProperty(String key) {
+        return properties.getOrDefault(key, "");
+    }
+
+    public void setProperty(String key, String value) {
+        if (!properties.containsKey(key) && properties.size() >= 128) {
+            throw new IllegalArgumentException("Too many event properties");
+        }
+        properties.put(key, value == null ? "" : value);
     }
 
     public boolean open() {
@@ -236,11 +266,96 @@ public final class EventInstanceManager {
             ScheduledFuture<?> scheduled = schedules.remove(key(args, 0));
             return scheduled != null && scheduled.cancel(false);
         });
+        api.method("isDisposed", args -> closed);
+        api.method("givePartyExp", args -> {
+            long amount = AbstractScriptManager.number(args, 0, 0, Integer.MAX_VALUE);
+            for (Member member : snapshot()) {
+                if (member.available()) member.gainExp(amount);
+            }
+            return null;
+        });
+        api.method("givePartyItems", args -> {
+            int itemId = (int) AbstractScriptManager.number(args, 0, 1, Integer.MAX_VALUE);
+            int qty = args.length > 1 ? (int) AbstractScriptManager.number(args, 1, -Short.MAX_VALUE, Short.MAX_VALUE) : 1;
+            for (Member member : snapshot()) {
+                if (member.available()) member.gainItem(itemId, qty);
+            }
+            return null;
+        });
+        api.method("removeAllPartyItems", args -> {
+            int itemId = (int) AbstractScriptManager.number(args, 0, 1, Integer.MAX_VALUE);
+            for (Member member : snapshot()) {
+                if (member.available()) member.removeAll(itemId);
+            }
+            return null;
+        });
+        api.method("broadcastMessage", args -> {
+            int type = args.length > 1 ? (int) AbstractScriptManager.number(args, 0, 1, 40) : tools.packets.StatPackets.CHAT_SYSTEM;
+            String text = AbstractScriptManager.text(args, args.length > 1 ? 1 : 0);
+            for (Member member : snapshot()) {
+                if (member.available()) member.sendMessage(type, text);
+            }
+            return null;
+        });
+        api.method("countPlayersInArea", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            if (m == null) return 0;
+            return m.countPlayersInArea(
+                    (int) AbstractScriptManager.number(args, 1, -32768, 32767),
+                    (int) AbstractScriptManager.number(args, 2, -32768, 32767),
+                    (int) AbstractScriptManager.number(args, 3, -32768, 32767),
+                    (int) AbstractScriptManager.number(args, 4, -32768, 32767));
+        });
+        api.method("spawnMonster", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            if (m == null) return 0L;
+            return m.spawnTempMonster(
+                    (int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE),
+                    (int) AbstractScriptManager.number(args, 2, -32768, 32767),
+                    (int) AbstractScriptManager.number(args, 3, -32768, 32767));
+        });
+        api.method("clearDrops", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            if (m != null) m.clearDrops();
+            return null;
+        });
+        api.method("dropItem", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            if (m != null) {
+                m.spawnReactorDrop(0,
+                        (int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE),
+                        (int) AbstractScriptManager.number(args, 2, 1, Short.MAX_VALUE),
+                        new java.awt.Point(
+                                (int) AbstractScriptManager.number(args, 3, -32768, 32767),
+                                (int) AbstractScriptManager.number(args, 4, -32768, 32767)));
+            }
+            return null;
+        });
+        api.method("getReactorState", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            return m == null ? -1 : m.getReactorState((int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE));
+        });
+        api.method("setReactorState", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            return m == null ? 0 : m.setReactorState(
+                    (int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE),
+                    (byte) AbstractScriptManager.number(args, 2, 0, 127));
+        });
+        api.method("resetReactors", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            if (m != null) m.resetReactors();
+            return null;
+        });
         api.method("dispose", args -> {
             close(args.length == 0 ? "disposed" : AbstractScriptManager.text(args, 0));
             return null;
         });
         return api;
+    }
+
+    private server.maps.MapleMap mapAt(long mapId) throws Exception {
+        net.server.channel.Channel ch = net.server.channel.Channel.getInstance(channel);
+        return ch == null ? null : ch.getMapFactory().getMap(mapId);
     }
 
     private void setTimeout(long millis) {

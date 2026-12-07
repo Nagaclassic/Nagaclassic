@@ -37,6 +37,10 @@ public final class PlayerScriptApi {
         return new PlayerScriptApi(session, afterWarp).createApi();
     }
 
+    public static AbstractScriptManager.Api create(MapleClient client, Runnable afterWarp) {
+        return new PlayerScriptApi(client.getGameSession(), afterWarp).createApi();
+    }
+
     private AbstractScriptManager.Api createApi() {
         AbstractScriptManager.Api api = new AbstractScriptManager.Api();
         api.method("getPlayerId", args -> session.getPlayer().getId());
@@ -63,6 +67,26 @@ public final class PlayerScriptApi {
         api.method("startEvent", this::startEvent);
         api.method("startPartyQuest", this::startEvent);
         api.method("eventAction", this::eventAction);
+        api.method("isEventActive", args -> EventScriptManager.isEventActive(session.currentChannel(), AbstractScriptManager.text(args, 0)));
+        api.method("getEventInstance", args -> {
+            scripting.event.EventInstanceManager inst = EventScriptManager.getActiveInstance(session);
+            return inst == null ? null : inst.getEventApi();
+        });
+        api.method("isLeader", args -> net.server.world.MapleParty.isLeader(session.getPlayer().getId()));
+        api.method("getPartySize", args -> net.server.world.MapleParty.sizeOf(session.getPlayer().getId()));
+        api.method("checkParty", args -> net.server.world.MapleParty.checkParty(
+                session,
+                (int) AbstractScriptManager.number(args, 0, 1, 6),
+                (int) AbstractScriptManager.number(args, 1, 1, 6),
+                (int) AbstractScriptManager.number(args, 2, 1, 200),
+                (int) AbstractScriptManager.number(args, 3, 1, 200)));
+        api.method("removeAll", args -> MapleInventoryManipulator.removeAll(session.getPlayer().getClient(), itemId(args)));
+        api.method("sendNotice", args -> {
+            int type = args.length > 1 ? (int) AbstractScriptManager.number(args, 0, 1, 40) : StatPackets.CHAT_SYSTEM;
+            String text = AbstractScriptManager.text(args, args.length > 1 ? 1 : 0);
+            session.sendSocial(StatPackets.chatMessage(type, text), "script_notice");
+            return null;
+        });
         api.method("useBeautyCoupon", this::useBeautyCoupon);
         return api;
     }
