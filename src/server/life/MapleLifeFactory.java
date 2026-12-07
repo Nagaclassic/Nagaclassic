@@ -67,17 +67,16 @@ public final class MapleLifeFactory {
     }
 
     /**
-     * Ordinary monster template (maxHP, maxMP, EXP, initial action). Unsupported or unreadable monsters
-     * are cached with maxHp 0, so callers treat them as absent.
+     * Ordinary monster template (maxHP, maxMP, EXP, initial action). Logs and throws when a monster
+     * cannot be loaded or uses an unsupported template family.
      */
     public static MapleMonsterStats getMonsterStats(int mid) {
         return monsterStats.computeIfAbsent(mid, MapleLifeFactory::readMonsterStats);
     }
 
-    /** The stats of a monster of the supported ordinary CMob family, or null; shared with the packet encoder. */
+    /** The stats of a monster of the supported ordinary CMob family; shared with the packet encoder. */
     public static MapleMonsterStats getSupportedMonsterStats(int mid) {
-        MapleMonsterStats stats = getMonsterStats(mid);
-        return stats.maxHp > 0 ? stats : null;
+        return getMonsterStats(mid);
     }
 
     private static MapleData mobImage(int id) throws IOException {
@@ -101,8 +100,8 @@ public final class MapleLifeFactory {
                     MapleDataTool.getValueInt(info, "PADamage", 0), MapleDataTool.getValueInt(info, "PDDamage", 0),
                     MapleDataTool.getValueInt(info, "damagedByMob", 0) > 0);
         } catch (IOException | NumberFormatException unavailable) {
-            LOG.warning("Mob " + id + " not loaded: " + unavailable.getMessage());
-            return new MapleMonsterStats(id, 0, 0, 0, 0, 4, false, "", 0, 0, false);
+            LOG.log(java.util.logging.Level.SEVERE, "Mob " + id + " not loaded: " + unavailable.getMessage(), unavailable);
+            throw new IllegalStateException("Mob " + id + " not loaded: " + unavailable.getMessage(), unavailable);
         }
     }
 

@@ -75,9 +75,9 @@ final class RecurringCases {
         Map<Integer, String> records = new java.util.LinkedHashMap<>();
         records.put(90007, "craftingWeekly_Rst=155008;craftingWeekly=7000|7001");
         return (byte[]) Reflect.call("tools.packets.FieldEntryPackets", "fullData",
-                t(byte[].class, Map.class, List.class, int.class, Map.class, List.class, boolean.class, List.class, long.class, Map.class),
+                t(byte[].class, Map.class, List.class, int.class, Map.class, List.class, boolean.class, List.class, long.class, Map.class, Map.class),
                 record, new java.util.TreeMap<Integer, Integer>(), new java.util.ArrayList<>(), 24, new java.util.TreeMap<Integer, Integer>(),
-                new java.util.ArrayList<>(), false, new java.util.ArrayList<>(), 0L, records);
+                new java.util.ArrayList<>(), false, new java.util.ArrayList<>(), 0L, records, java.util.Collections.emptyMap());
     }
 
     private static byte[] apply(long quest, FakeJdbc db) throws Exception {

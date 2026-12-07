@@ -51,13 +51,6 @@ public class MapleCharacter implements MapleMapObject {
 
     private static final Logger LOG = Logger.getLogger(MapleCharacter.class.getName());
 
-    /** Reads the committed character record; see matchesPersistedState(Loader). */
-    @FunctionalInterface
-    public interface Loader {
-
-        CharacterStore.Stored load() throws Exception;
-    }
-
     private final MapleClient client;
     private volatile CharacterStore.Stored record;
     private volatile long expActivityNanos = server.life.MapleMonster.PartyExperience.NO_ACTIVITY;
@@ -122,14 +115,9 @@ public class MapleCharacter implements MapleMapObject {
      * @return true when the database holds exactly the state this object holds
      */
     public boolean matchesPersistedState() {
-        return matchesPersistedState(() -> CharacterStore.find(record.accountId, record.id));
-    }
-
-    /** matchesPersistedState against the given loader (tests use a loader without a database). */
-    public boolean matchesPersistedState(Loader loader) {
         CharacterStore.Stored held = record;
         try {
-            CharacterStore.Stored committed = loader.load();
+            CharacterStore.Stored committed = CharacterStore.find(held.accountId, held.id);
             if (committed == null) {
                 LOG.log(Level.FINE, "matchesPersistedState: character {0} is no longer stored", held.id);
                 return false;

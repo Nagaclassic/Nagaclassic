@@ -11,7 +11,6 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -79,19 +78,12 @@ public final class AutobanManager {
     }
 
     private final MapleCharacter chr;
-    private final LongSupplier nanos;
     private final Map<AutobanFactory, Integer> points = new EnumMap<>(AutobanFactory.class);
     private final Map<AutobanFactory, Long> lastTime = new EnumMap<>(AutobanFactory.class);
     private volatile boolean banned;
 
     public AutobanManager(MapleCharacter chr) {
-        this(chr, System::nanoTime);
-    }
-
-    /** With the given monotonic clock in nanoseconds (tests). */
-    public AutobanManager(MapleCharacter chr, LongSupplier nanos) {
         this.chr = chr;
-        this.nanos = nanos;
     }
 
     /** MoopleDEV addPoint. Returns the decision that was logged. */
@@ -112,12 +104,12 @@ public final class AutobanManager {
 
     /** The current points of a rule, after expiry (tests, GM tools). */
     public synchronized int getPoints(AutobanFactory rule) {
-        decay(rule, nanos.getAsLong());
+        decay(rule, System.nanoTime());
         return points.getOrDefault(rule, 0);
     }
 
     private synchronized int count(AutobanFactory rule) {
-        long now = nanos.getAsLong();
+        long now = System.nanoTime();
         decay(rule, now);
         int count = points.getOrDefault(rule, 0) + 1;
         points.put(rule, count);

@@ -529,14 +529,16 @@ public final class ShopAndPqTest {
                     @Override public void controller(server.life.MonsterSnapshot m, boolean owns) { }
                 });
                 double[] nextRoll = { 0.0 };
-                java.lang.reflect.Field randomField = MapleMap.class.getDeclaredField("random");
+                java.lang.reflect.Field randomField = MapleMap.class.getDeclaredField("RANDOM");
                 randomField.setAccessible(true);
-                randomField.set(map, new java.util.Random() {
+                Object previousRandom = randomField.get(null);
+                randomField.set(null, new java.util.Random() {
                     @Override
                     public double nextDouble() {
                         return nextRoll[0];
                     }
                 });
+                try {
                 java.lang.reflect.Field cooldownField = MapleMonster.class.getDeclaredField("nextMobDamageMs");
                 cooldownField.setAccessible(true);
 
@@ -604,6 +606,16 @@ public final class ShopAndPqTest {
                 checkEquals(15, mobFriendlyPackets[0], "Mob-vs-mob hits broadcast 0x03E8 fifteen times");
                 checkEquals(0, mobPercentPackets[0], "Mob-vs-mob hits never broadcast 0x03EE");
                 checkEquals(20L, lastMobDamageAmount[0], "Lethal 0x03E8 reports applied damage (20)");
+                } finally {
+                    randomField.set(null, previousRandom);
+                }
+                boolean mobFailed = false;
+                try {
+                    server.life.MapleLifeFactory.getMonsterStats(999999);
+                } catch (IllegalStateException expected) {
+                    mobFailed = expected.getMessage() != null && expected.getMessage().contains("999999");
+                }
+                check(mobFailed, "MapleLifeFactory throws with mob ID when a mob cannot be loaded");
                 checkEquals(0x0301, net.RecvOpcode.MOB_DAMAGE_MOB_FRIENDLY.getValue(),
                         "MOB_DAMAGE_MOB_FRIENDLY opcode matches 0x0301");
                 check(net.PacketProcessor.getProcessor(0, 0).getHandler(0x0301)

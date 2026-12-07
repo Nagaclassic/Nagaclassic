@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Callable;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Autoban (client.autoban): rule modes and their ceilings, points and expiry with a fixed clock, log mode never
@@ -40,26 +39,39 @@ final class AutobanCases {
         });
         // MPCON(25, 30 s): one point per evidence, halved once per full 30 s window without a point; log mode.
         c.put("autoban.points.expiry", () -> withModes(vacLog(), () -> {
-            AtomicLong now = new AtomicLong(1_000_000_000L);
             boolean[] closed = { false };
             client.MapleCharacter chr = player(closed);
-            client.autoban.AutobanManager manager = new client.autoban.AutobanManager(chr, now::get);
+            client.autoban.AutobanManager manager = new client.autoban.AutobanManager(chr);
+            java.lang.reflect.Field pointsField = client.autoban.AutobanManager.class.getDeclaredField("points");
+            java.lang.reflect.Field lastTimeField = client.autoban.AutobanManager.class.getDeclaredField("lastTime");
+            java.lang.reflect.Method decay = client.autoban.AutobanManager.class.getDeclaredMethod(
+                    "decay", client.autoban.AutobanFactory.class, long.class);
+            pointsField.setAccessible(true);
+            lastTimeField.setAccessible(true);
+            decay.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<client.autoban.AutobanFactory, Integer> pointsMap =
+                    (Map<client.autoban.AutobanFactory, Integer>) pointsField.get(manager);
+            @SuppressWarnings("unchecked")
+            Map<client.autoban.AutobanFactory, Long> lastTimeMap =
+                    (Map<client.autoban.AutobanFactory, Long>) lastTimeField.get(manager);
             StringBuilder out = new StringBuilder();
             for (int i = 0; i < 8; i++) {
                 out.append(manager.addPoint(client.autoban.AutobanFactory.MPCON, evidence(client.autoban.AutobanFactory.MPCON, chr))).append(' ');
             }
+            long t0 = lastTimeMap.get(client.autoban.AutobanFactory.MPCON);
             out.append("points=").append(manager.getPoints(client.autoban.AutobanFactory.MPCON));
-            now.addAndGet(29_999_000_000L);
-            out.append(" after29.999s=").append(manager.getPoints(client.autoban.AutobanFactory.MPCON));
-            now.addAndGet(1_000_000L);
-            out.append(" after30s=").append(manager.getPoints(client.autoban.AutobanFactory.MPCON));
-            now.addAndGet(60_000_000_000L);
-            out.append(" after90s=").append(manager.getPoints(client.autoban.AutobanFactory.MPCON));
+            decay.invoke(manager, client.autoban.AutobanFactory.MPCON, t0 + 29_999_000_000L);
+            out.append(" after29.999s=").append(pointsMap.getOrDefault(client.autoban.AutobanFactory.MPCON, 0));
+            decay.invoke(manager, client.autoban.AutobanFactory.MPCON, t0 + 30_000_000_000L);
+            out.append(" after30s=").append(pointsMap.getOrDefault(client.autoban.AutobanFactory.MPCON, 0));
+            decay.invoke(manager, client.autoban.AutobanFactory.MPCON, t0 + 90_000_000_000L);
+            out.append(" after90s=").append(pointsMap.getOrDefault(client.autoban.AutobanFactory.MPCON, 0));
             manager.addPoint(client.autoban.AutobanFactory.MPCON, evidence(client.autoban.AutobanFactory.MPCON, chr));
             out.append(" next=").append(manager.getPoints(client.autoban.AutobanFactory.MPCON));
             // No expiry: points stay.
             manager.addPoint(client.autoban.AutobanFactory.ITEM_VAC, evidence(client.autoban.AutobanFactory.ITEM_VAC, chr));
-            now.addAndGet(3_600_000_000_000L);
+            decay.invoke(manager, client.autoban.AutobanFactory.ITEM_VAC, t0 + 3_600_000_000_000L);
             out.append(" itemVacAfter1h=").append(manager.getPoints(client.autoban.AutobanFactory.ITEM_VAC));
             out.append(" disconnected=").append(closed[0]);
             return (out.append('\n').toString()).getBytes(StandardCharsets.UTF_8);

@@ -27,20 +27,79 @@ final class ModelCases {
 
     /** matchesPersistedState only confirms: idempotent, never replaces the record, never throws. */
     private static byte[] matchesPersistedState() throws Exception {
-        client.MapleClient client = new client.MapleClient((body, reason) -> { }, message -> { }, 0, 0, 0);
-        client.CharacterStore.Stored held = (client.CharacterStore.Stored) PacketCases.stored(42L);
-        client.MapleCharacter player = new client.MapleCharacter(client, held);
-        client.CharacterStore.Stored sameCopy = (client.CharacterStore.Stored) PacketCases.stored(42L);
-        client.CharacterStore.Stored other = (client.CharacterStore.Stored) PacketCases.stored(62L);
-        StringBuilder out = new StringBuilder();
-        out.append("in sync, 1st=").append(player.matchesPersistedState(() -> sameCopy)).append('\n');
-        out.append("in sync, 2nd=").append(player.matchesPersistedState(() -> sameCopy)).append('\n');
-        out.append("drifted=").append(player.matchesPersistedState(() -> other)).append(" record kept=").append(player.getRecord() == held).append('\n');
-        out.append("missing=").append(player.matchesPersistedState(() -> null)).append('\n');
-        out.append("database down=").append(player.matchesPersistedState(() -> {
-            throw new java.sql.SQLException("down");
-        })).append(" record kept=").append(player.getRecord() == held).append('\n');
-        return out.toString().getBytes(StandardCharsets.UTF_8);
+        return WzCases.withFixtures(() -> {
+            client.MapleClient client = new client.MapleClient((body, reason) -> { }, message -> { }, 0, 0, 0);
+            client.CharacterStore.Stored held = (client.CharacterStore.Stored) PacketCases.stored(42L);
+            client.MapleCharacter player = new client.MapleCharacter(client, held);
+            Callable<java.sql.Connection>[] source = new Callable[1];
+            StringBuilder out = new StringBuilder();
+            Class<?> db = tools.DatabaseConnection.class;
+            java.lang.reflect.Field poolField = db.getDeclaredField("dataSource");
+            java.lang.reflect.Field configField = db.getDeclaredField("cachedConfig");
+            poolField.setAccessible(true);
+            configField.setAccessible(true);
+            Object previousPool = poolField.get(null);
+            Object previousConfig = configField.get(null);
+            java.lang.reflect.Method keyMethod = db.getDeclaredMethod("configSourceKey");
+            keyMethod.setAccessible(true);
+            String sourceKey = (String) keyMethod.invoke(null);
+            Class<?> resolvedClass = Class.forName("tools.DatabaseConnection$ResolvedConfig");
+            java.lang.reflect.Constructor<?> resolvedCtor = resolvedClass.getDeclaredConstructor(
+                    String.class, String.class, String.class, String.class, int.class, int.class, long.class, long.class, long.class);
+            resolvedCtor.setAccessible(true);
+            Object stubConfig = resolvedCtor.newInstance(sourceKey, "jdbc:fake://model", "u", "p", 1, 0, 1000L, 10000L, 30000L);
+            com.zaxxer.hikari.HikariDataSource stubPool = new com.zaxxer.hikari.HikariDataSource() {
+                @Override
+                public java.sql.Connection getConnection() throws java.sql.SQLException {
+                    try {
+                        return source[0].call();
+                    } catch (java.sql.SQLException ex) {
+                        throw ex;
+                    } catch (Exception ex) {
+                        throw new java.sql.SQLException(ex);
+                    }
+                }
+
+                @Override
+                public boolean isClosed() {
+                    return false;
+                }
+            };
+            poolField.set(null, stubPool);
+            configField.set(null, stubConfig);
+            try {
+                FakeJdbc sameDb = persistedCharacterDb(42L);
+                source[0] = sameDb::connection;
+                out.append("in sync, 1st=").append(player.matchesPersistedState()).append('\n');
+                out.append("in sync, 2nd=").append(player.matchesPersistedState()).append('\n');
+                FakeJdbc driftedDb = persistedCharacterDb(62L);
+                source[0] = driftedDb::connection;
+                out.append("drifted=").append(player.matchesPersistedState()).append(" record kept=").append(player.getRecord() == held).append('\n');
+                FakeJdbc missingDb = new FakeJdbc();
+                source[0] = missingDb::connection;
+                out.append("missing=").append(player.matchesPersistedState()).append('\n');
+                source[0] = () -> {
+                    throw new java.sql.SQLException("down");
+                };
+                out.append("database down=").append(player.matchesPersistedState()).append(" record kept=").append(player.getRecord() == held).append('\n');
+            } finally {
+                poolField.set(null, previousPool);
+                configField.set(null, previousConfig);
+            }
+            return out.toString().getBytes(StandardCharsets.UTF_8);
+        });
+    }
+
+    private static FakeJdbc persistedCharacterDb(long id) {
+        return new FakeJdbc()
+                .rows("FROM characters c WHERE", new Object[] { id, 9L, "Walker", 33, 100000000L, 0, 1, 20000, 30000, false, 0 })
+                .rows("FROM characters ch LEFT JOIN", new Object[] { 25, 14, 9, 7, 33, 100, 300, 50, 123456789L, 0, 5, 33, 0, 0, 400, 60, 0 })
+                .rows("FROM inventoryitems i LEFT JOIN",
+                        new Object[] { 1L, 1040002, 5, -5, 1 },
+                        new Object[] { 2L, 1060002, 6, -6, 1 },
+                        new Object[] { 3L, 1302000, 11, -11, 1 })
+                .rows("FROM inventoryitems l WHERE",
+                        new Object[] { 4L, 10000001, 1002186, 1, "", 0L, 0L, 6, 101 });
     }
 
     /** Channel in a buddy record: the online buddy's channel, -1 when offline or hidden (World PlayerStorage). */

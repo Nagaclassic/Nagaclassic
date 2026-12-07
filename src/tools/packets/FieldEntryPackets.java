@@ -44,15 +44,6 @@ public final class FieldEntryPackets {
         return fullData(record, character.equipment, GameRuntimeStore.listEquipment(character.id), CashShopStore.CASH_BAG_CAPACITY, GameRuntimeStore.listSkills(character.id), CashShopStore.bag(character), roger == ClassicRoger.State.HAS_APPLE, stacks, GameRuntimeStore.meso(character.id), questRecords, flags);
     }
 
-    static byte[] fullData(byte[] record, Map<Integer, Integer> equipment, List<GameRuntimeStore.Item> bag, int capacity, Map<Integer, Integer> skills, List<CashShopStore.BagItem> cashBag, boolean rogerApple, List<ItemStore.Stack> stacks, long meso) throws IOException {
-        return fullData(record, equipment, bag, capacity, skills, cashBag, rogerApple, stacks, meso, Collections.<Integer, String>emptyMap());
-    }
-
-    static byte[] fullData(byte[] record, Map<Integer, Integer> equipment, List<GameRuntimeStore.Item> bag, int capacity, Map<Integer, Integer> skills, List<CashShopStore.BagItem> cashBag, boolean rogerApple, List<ItemStore.Stack> stacks, long meso,
-            Map<Integer, String> questRecords) throws IOException {
-        return fullData(record, equipment, bag, capacity, skills, cashBag, rogerApple, stacks, meso, questRecords, Collections.<Integer, Integer>emptyMap());
-    }
-
     /** flags: item flag bytes of ordinary equipment by position (worn negative, bag positive). */
     static byte[] fullData(byte[] record, Map<Integer, Integer> equipment, List<GameRuntimeStore.Item> bag, int capacity, Map<Integer, Integer> skills, List<CashShopStore.BagItem> cashBag, boolean rogerApple, List<ItemStore.Stack> stacks, long meso,
             Map<Integer, String> questRecords, Map<Integer, Integer> flags) throws IOException {

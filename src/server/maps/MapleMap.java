@@ -238,7 +238,7 @@ public class MapleMap {
     private static final ExecutorService DELIVERY = Executors.newFixedThreadPool(2, r -> {
         Thread thread = new Thread(r, "monster-events"); thread.setDaemon(true); return thread;
     });
-    private static final Random RANDOM = new java.security.SecureRandom();
+    private static volatile Random RANDOM = new java.security.SecureRandom();
 
     /** What a character's session sees of the map's monsters and drops. */
     public interface LifeListener {
@@ -320,7 +320,6 @@ public class MapleMap {
     private final Map<Long, MapleNPC> npcs = new LinkedHashMap<>();
     private final Map<Long, MapleReactor> reactors = new LinkedHashMap<>();
     private final ArrayDeque<Delivery> events = new ArrayDeque<>();
-    private final java.util.Random random = new java.util.Random();
     private boolean delivering, lifeLoaded;
     private long respawnMillis;
 
@@ -638,7 +637,7 @@ public class MapleMap {
             if (!target.tryConsumeMobDamageCooldown(nowMs, 1500L)) {
                 return false;
             }
-            double roll = Math.max(0.0, Math.min(1.0, random.nextDouble()));
+            double roll = Math.max(0.0, Math.min(1.0, RANDOM.nextDouble()));
             // Source: ClassicFormulas (player damage taken), applied to mob target
             long rawDamage = constants.ClassicFormulas.damageTaken(
                     attacker.getStats().getPADamage(),

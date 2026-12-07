@@ -243,9 +243,9 @@ final class ItemCases {
         stacks.add(Reflect.make(STORE + "$Stack", shape, 3L, enumValue(type, "ETC"), 1, 4031000, 1));
         stacks.add(Reflect.make(STORE + "$Stack", shape, 4L, enumValue(type, "ETC"), 4, 4000000, 7));
         return (byte[]) Reflect.call("tools.packets.FieldEntryPackets", "fullData",
-                t(byte[].class, Map.class, List.class, int.class, Map.class, List.class, boolean.class, List.class, long.class),
+                t(byte[].class, Map.class, List.class, int.class, Map.class, List.class, boolean.class, List.class, long.class, Map.class, Map.class),
                 record, new java.util.TreeMap<Integer, Integer>(), new java.util.ArrayList<>(), 24, new java.util.TreeMap<Integer, Integer>(),
-                new java.util.ArrayList<>(), rogerApple, stacks, meso);
+                new java.util.ArrayList<>(), rogerApple, stacks, meso, java.util.Collections.emptyMap(), java.util.Collections.emptyMap());
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
