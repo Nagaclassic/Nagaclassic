@@ -389,6 +389,7 @@ public final class ShopAndPqTest {
             try {
                 List<EventInstanceManager.Member> mockParty = new ArrayList<>();
                 Map<String, Long> warpedMap = new LinkedHashMap<>();
+                List<String> partyMessages = new ArrayList<>();
                 for (int i = 1; i <= 4; i++) {
                     final long pid = i;
                     final String pname = "Player" + i;
@@ -400,7 +401,7 @@ public final class ShopAndPqTest {
                         public void gainExp(long exp) { }
                         public boolean gainItem(int itemId, int quantity) { return true; }
                         public void removeAll(int itemId) { }
-                        public void sendMessage(int type, String message) { }
+                        public void sendMessage(int type, String message) { partyMessages.add(message); }
                     });
                 }
 
@@ -446,14 +447,27 @@ public final class ShopAndPqTest {
                 kpq.close("test-end");
 
                 warpedMap.clear();
+                partyMessages.clear();
                 EventInstanceManager hpq = new EventInstanceManager(
                         AbstractScriptManager.Kind.EVENT, "HenesysPQ", mockParty.subList(0, 2), 0, worker, ignored -> { });
                 check(hpq.open(), "HenesysPQ event opens cleanly");
                 checkEquals("summon", hpq.getProperty("stage"), "HenesysPQ starts in summon stage");
                 checkEquals(80003000L, warpedMap.get("Player1"), "Player1 warped to Primrose Hill");
+                warpedMap.clear();
                 hpq.action(1L, "moon_bunny_summoned");
                 checkEquals("defend", hpq.getProperty("stage"), "HenesysPQ transitions to defend on moon bunny summon");
-                hpq.close("test-end");
+                MapleMonster liveBunny = map.findMonsterById(800019);
+                check(liveBunny != null && hpq.isMonsterAlive(liveBunny), "Moon Bunny spawned and alive during defend stage");
+                liveBunny.setPosition(new Point(-150, -420));
+                checkEquals(-150, hpq.getMonsterPosition(liveBunny).x, "HenesysPQ tracks live Moon Bunny X");
+                checkEquals(-420, hpq.getMonsterPosition(liveBunny).y, "HenesysPQ tracks live Moon Bunny Y");
+                liveBunny.damage(5000);
+                check(!hpq.isMonsterAlive(liveBunny), "Moon Bunny is no longer alive after lethal hit");
+                worker.submit(() -> null).get(2, TimeUnit.SECONDS);
+                check(hpq.isClosed(), "HenesysPQ closes via monsterKilled when Moon Bunny dies");
+                checkEquals(10001050L, warpedMap.get("Player1"), "Player1 warped back to 10001050 on Moon Bunny death");
+                checkEquals(10001050L, warpedMap.get("Player2"), "Player2 warped back to 10001050 on Moon Bunny death");
+                check(partyMessages.stream().anyMatch(msg -> msg.contains("Moon Bunny was defeated")), "Party failure notice broadcast on Moon Bunny death");
             } finally {
                 worker.shutdownNow();
             }

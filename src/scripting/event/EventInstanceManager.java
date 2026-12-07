@@ -467,10 +467,10 @@ public final class EventInstanceManager {
 
     private AbstractScriptManager.Api mobApi(MapleMonster monster) {
         return new AbstractScriptManager.Api()
-                .method("getObjectId", a -> monster.getMapObjectId())
+                .method("getObjectId", a -> (double) monster.getMapObjectId())
                 .method("getId", a -> monster.getId())
-                .method("getHp", a -> monster.getHp())
-                .method("getMaxHp", a -> monster.getMaxHp())
+                .method("getHp", a -> (double) monster.getHp())
+                .method("getMaxHp", a -> (double) monster.getMaxHp())
                 .method("getX", a -> monster.getPosition().x)
                 .method("getY", a -> monster.getPosition().y)
                 .method("getPosition", a -> positionApi(monster.getPosition()));
