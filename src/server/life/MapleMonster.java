@@ -167,10 +167,6 @@ public final class MapleMonster implements MapleMapObject {
     }
 
     /** MoopleDEV damage: removes up to the remaining HP and returns what was applied. */
-    public long damage(long amount) {
-        return damage(0, 0, amount);
-    }
-
     public long damage(long characterId, int partyId, long amount) {
         long applied = Math.max(0, Math.min(amount, hp));
         if (characterId > 0 && applied > 0) {

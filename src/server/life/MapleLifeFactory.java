@@ -102,7 +102,7 @@ public final class MapleLifeFactory {
                     MapleDataTool.getValueInt(info, "damagedByMob", 0) > 0);
         } catch (IOException | NumberFormatException unavailable) {
             LOG.warning("Mob " + id + " not loaded: " + unavailable.getMessage());
-            return new MapleMonsterStats(id, 0, 0, 0, 0, 4, false, "");
+            return new MapleMonsterStats(id, 0, 0, 0, 0, 4, false, "", 0, 0, false);
         }
     }
 

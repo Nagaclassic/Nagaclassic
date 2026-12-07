@@ -111,7 +111,7 @@ public final class PartyExperienceTest {
     private static MapleMonster monster() throws Exception {
         return (MapleMonster) Reflect.make("server.life.MapleMonster", Reflect.t(long.class, SpawnPoint.class,
                 MapleMonsterStats.class, int.class, int.class, int.class, int.class), 900L, null,
-                new MapleMonsterStats(100100, 10, 100, 0, 100, 0, false, ""), 0, 0, 0, 0);
+                new MapleMonsterStats(100100, 10, 100, 0, 100, 0, false, "", 0, 0, false), 0, 0, 0, 0);
     }
 
     @SuppressWarnings("unchecked")

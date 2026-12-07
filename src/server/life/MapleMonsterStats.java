@@ -16,10 +16,6 @@ public final class MapleMonsterStats {
     /** Mob.wz info/elemAttr: element letter and 1 immune, 2 strong, 3 weak (MoopleDEV ElementalEffectiveness). */
     public final String elemAttr;
 
-    public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction, boolean boss, String elemAttr) {
-        this(id, level, maxHp, maxMp, experience, initialAction, boss, elemAttr, 0, 0, false);
-    }
-
     public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction,
             boolean boss, String elemAttr, int paDamage, boolean damagedByMob) {
         this(id, level, maxHp, maxMp, experience, initialAction, boss, elemAttr, paDamage, 0, damagedByMob);

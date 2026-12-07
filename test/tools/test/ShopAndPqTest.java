@@ -479,10 +479,10 @@ public final class ShopAndPqTest {
                     }
                 });
                 kpq.registerMonster(mob);
-                mob.damage(250);
+                mob.damage(0, 0, 250);
                 checkEquals(250L, listenerCounts[0], "MonsterListener receives damage");
                 check(kpq.isMonsterAlive(mob), "Monster stays alive above 0 HP");
-                mob.damage(5000);
+                mob.damage(0, 0, 5000);
                 checkEquals(1L, listenerCounts[1], "MonsterListener fires monsterKilled on lethal damage");
                 check(!kpq.isMonsterAlive(mob), "isMonsterAlive becomes false after death");
                 worker.submit(() -> null).get(2, TimeUnit.SECONDS);
@@ -528,6 +528,18 @@ public final class ShopAndPqTest {
                     @Override public void remove(server.life.MonsterSnapshot m, long k) { }
                     @Override public void controller(server.life.MonsterSnapshot m, boolean owns) { }
                 });
+                double[] nextRoll = { 0.0 };
+                java.lang.reflect.Field randomField = MapleMap.class.getDeclaredField("random");
+                randomField.setAccessible(true);
+                randomField.set(map, new java.util.Random() {
+                    @Override
+                    public double nextDouble() {
+                        return nextRoll[0];
+                    }
+                });
+                java.lang.reflect.Field cooldownField = MapleMonster.class.getDeclaredField("nextMobDamageMs");
+                cooldownField.setAccessible(true);
+
                 long pigOid = map.spawnTempMonster(800020, -180, -430);
                 MapleMonster pig = map.getMonsterObject(pigOid);
                 check(pig != null && !pig.getStats().isDamagedByMob(), "Ribbon Pig attacker has damagedByMob=false");
@@ -536,18 +548,21 @@ public final class ShopAndPqTest {
                 checkEquals(0, liveBunny.getStats().getPDDamage(), "Moon Bunny loads PDDamage=0 from Mob.wz");
                 long wrongController = pig.getController() == 1L ? 2L : 1L;
                 long rightController = pig.getController();
-                check(!map.damageFriendlyMob(wrongController, pigOid, liveBunny.getMapObjectId(), 10_000L, 0.0),
+                check(!map.damageFriendlyMob(wrongController, pigOid, liveBunny.getMapObjectId()),
                         "Wrong controller rejected for MOB_DAMAGE_MOB_FRIENDLY");
                 checkEquals(5000L, liveBunny.getHp(), "Moon Bunny HP unchanged after wrong-controller hit");
 
-                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 10_000L, 0.0),
+                nextRoll[0] = 0.0;
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId()),
                         "Controller hit applies ClassicFormulas damage to Moon Bunny");
                 checkEquals(4967L, liveBunny.getHp(), "Moon Bunny HP reduced by 0800020 min ClassicFormulas roll (33)");
-                check(!map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_499L, 0.0),
-                        "1500ms cooldown blocks second hit before 1500ms");
+                check(!map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId()),
+                        "1500ms cooldown blocks immediate second hit");
                 checkEquals(4967L, liveBunny.getHp(), "Moon Bunny HP unchanged during cooldown");
-                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_500L, 0.999999),
-                        "Next hit allowed once 1500ms elapsed");
+                cooldownField.setLong(liveBunny, 0L);
+                nextRoll[0] = 0.999999;
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId()),
+                        "Next hit allowed once cooldown elapsed");
                 checkEquals(4929L, liveBunny.getHp(), "Moon Bunny HP reduced by 0800020 max ClassicFormulas roll (38)");
 
                 int[][] hpqAttackers = {
@@ -558,27 +573,30 @@ public final class ShopAndPqTest {
                     { 800024, 15, 54, 25, 61, 72 },
                     { 800025, 15, 54, 25, 61, 72 }
                 };
-                long hitTime = 13_000L;
                 for (int[] spec : hpqAttackers) {
                     long atkOid = map.spawnTempMonster(spec[0], -180, -430);
                     MapleMonster atkMob = map.getMonsterObject(atkOid);
                     checkEquals(spec[1], atkMob.getStats().getLevel(), "Mob " + spec[0] + " level");
                     checkEquals(spec[2], atkMob.getStats().getPADamage(), "Mob " + spec[0] + " PADamage");
                     checkEquals(spec[3], atkMob.getStats().getPDDamage(), "Mob " + spec[0] + " PDDamage");
+                    cooldownField.setLong(liveBunny, 0L);
+                    nextRoll[0] = 0.0;
                     long beforeMin = liveBunny.getHp();
-                    check(map.damageFriendlyMob(atkMob.getController(), atkOid, liveBunny.getMapObjectId(), hitTime, 0.0),
+                    check(map.damageFriendlyMob(atkMob.getController(), atkOid, liveBunny.getMapObjectId()),
                             "Mob " + spec[0] + " min hit applies");
                     checkEquals(spec[4], beforeMin - liveBunny.getHp(), "Mob " + spec[0] + " min damage matches ClassicFormulas");
-                    hitTime += 1500L;
+                    cooldownField.setLong(liveBunny, 0L);
+                    nextRoll[0] = 0.999999;
                     long beforeMax = liveBunny.getHp();
-                    check(map.damageFriendlyMob(atkMob.getController(), atkOid, liveBunny.getMapObjectId(), hitTime, 0.999999),
+                    check(map.damageFriendlyMob(atkMob.getController(), atkOid, liveBunny.getMapObjectId()),
                             "Mob " + spec[0] + " max hit applies");
                     checkEquals(spec[5], beforeMax - liveBunny.getHp(), "Mob " + spec[0] + " max damage matches ClassicFormulas");
-                    hitTime += 1500L;
                 }
 
-                liveBunny.damage(liveBunny.getHp() - 20L);
-                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), hitTime, 0.0),
+                liveBunny.damage(0, 0, liveBunny.getHp() - 20L);
+                cooldownField.setLong(liveBunny, 0L);
+                nextRoll[0] = 0.0;
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId()),
                         "Lethal mob-vs-mob hit kills Moon Bunny");
                 check(!hpq.isMonsterAlive(liveBunny), "Moon Bunny is no longer alive after lethal hit");
                 worker.submit(() -> null).get(2, TimeUnit.SECONDS);

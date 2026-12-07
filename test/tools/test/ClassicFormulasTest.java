@@ -212,7 +212,7 @@ public final class ClassicFormulasTest {
         checkClose(1.25, ClassicFormulas.elementMultiplier("FI", "F3"), 1e-9, "Composition 1.25");
         checkClose(1.50, ClassicFormulas.elementMultiplier("FI", "F3I3"), 1e-9, "Composition 1.50");
 
-        MapleMonsterStats stats = new MapleMonsterStats(100100, 30, 100L, 50L, 10L, 0, false, "F2");
+        MapleMonsterStats stats = new MapleMonsterStats(100100, 30, 100L, 50L, 10L, 0, false, "F2", 0, 0, false);
         checkTrue(stats.resists("F"), "MapleMonsterStats.resists F on F2");
         checkClose(0.75, stats.elementEffectiveness("F"), 1e-9, "MapleMonsterStats elementEffectiveness");
 
@@ -540,7 +540,7 @@ public final class ClassicFormulasTest {
             ((Map<Long,Object>) Reflect.field(map, "members")).put(1L, membership);
             server.life.MapleMonster monster = (server.life.MapleMonster) Reflect.make("server.life.MapleMonster",
                     Reflect.t(long.class, server.life.SpawnPoint.class, MapleMonsterStats.class, int.class, int.class, int.class, int.class),
-                    900L, null, new MapleMonsterStats(100100, 10, 100, 0, 100, 0, false, element), 0, 0, 0, 0);
+                    900L, null, new MapleMonsterStats(100100, 10, 100, 0, 100, 0, false, element, 0, 0, false), 0, 0, 0, 0);
             ((Map<Long,server.life.MapleMonster>) Reflect.field(map, "monsters")).put(900L, monster);
             map.applyMonsterDot(1, 900, "F", 2101004, 75, 600000, 3);
             checkEq(element.equals("F1") ? 0 : 1, ((Map<?,?>) Reflect.field(monster, "dots")).size(),

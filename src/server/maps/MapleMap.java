@@ -320,6 +320,7 @@ public class MapleMap {
     private final Map<Long, MapleNPC> npcs = new LinkedHashMap<>();
     private final Map<Long, MapleReactor> reactors = new LinkedHashMap<>();
     private final ArrayDeque<Delivery> events = new ArrayDeque<>();
+    private final java.util.Random random = new java.util.Random();
     private boolean delivering, lifeLoaded;
     private long respawnMillis;
 
@@ -618,14 +619,6 @@ public class MapleMap {
 
     /** MOB_DAMAGE_MOB_FRIENDLY (0x0301): attacker controlled by characterId damages a damagedByMob target. */
     public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid) {
-        return damageFriendlyMob(characterId, attackerOid, targetOid, System.currentTimeMillis(), Math.random());
-    }
-
-    public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid, long nowMs) {
-        return damageFriendlyMob(characterId, attackerOid, targetOid, nowMs, Math.random());
-    }
-
-    public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid, long nowMs, double u01) {
         synchronized (lifeLock) {
             if (!members.containsKey(characterId) || attackerOid == targetOid) {
                 return false;
@@ -641,10 +634,11 @@ public class MapleMap {
             if (attacker.getStats().isDamagedByMob() || !target.getStats().isDamagedByMob()) {
                 return false;
             }
+            long nowMs = System.currentTimeMillis();
             if (!target.tryConsumeMobDamageCooldown(nowMs, 1500L)) {
                 return false;
             }
-            double roll = Math.max(0.0, Math.min(1.0, u01));
+            double roll = Math.max(0.0, Math.min(1.0, random.nextDouble()));
             // Source: ClassicFormulas (player damage taken), applied to mob target
             long rawDamage = constants.ClassicFormulas.damageTaken(
                     attacker.getStats().getPADamage(),
