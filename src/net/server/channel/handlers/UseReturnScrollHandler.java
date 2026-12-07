@@ -8,7 +8,6 @@ import client.inventory.ItemStore;
 import client.inventory.MapleInventoryType;
 import java.io.IOException;
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.Collections;
 import net.AbstractMaplePacketHandler;
 import net.server.channel.ClassicGameSession;

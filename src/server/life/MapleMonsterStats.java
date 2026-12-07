@@ -17,11 +17,6 @@ public final class MapleMonsterStats {
     public final String elemAttr;
 
     public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction,
-            boolean boss, String elemAttr, int paDamage, boolean damagedByMob) {
-        this(id, level, maxHp, maxMp, experience, initialAction, boss, elemAttr, paDamage, 0, damagedByMob);
-    }
-
-    public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction,
             boolean boss, String elemAttr, int paDamage, int pdDamage, boolean damagedByMob) {
         this.boss = boss;
         this.damagedByMob = damagedByMob;
