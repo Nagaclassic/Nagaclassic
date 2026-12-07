@@ -134,11 +134,17 @@ public final class ShopPackets {
                 .bytes();
     }
 
-    /** Transaction result on 0x055F (0x02 mesos, 0x03 inventory full, 0x10 silent unlock). */
+    /**
+     * Transaction result on 0x055F (0x02 mesos, 0x03 inventory full, 0x08 error + u32, 0x10 silent unlock).
+     * Localhost_v2.0.0.exe 0x1FA0B10 (Decode1 0x773BF0, Decode4 0x773D30): code 0x08 reads a u32 value (0 for NPC shops).
+     */
     public static byte[] confirm(int code) {
-        return new PacketWriter()
+        PacketWriter w = new PacketWriter()
                 .opcode(SendOpcode.CONFIRM_SHOP_TRANSACTION)
-                .u8(code)
-                .bytes();
+                .u8(code);
+        if (code == ERROR) {
+            w.u32(0);
+        }
+        return w.bytes();
     }
 }

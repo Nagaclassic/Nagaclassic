@@ -267,6 +267,13 @@ public final class ShopAndPqTest {
             byte[] unlock = ShopPackets.confirm(ShopPackets.UNLOCK);
             checkEquals(3, unlock.length, "Unlock confirm packet length");
             checkEquals(ShopPackets.UNLOCK, unlock[2] & 0xff, "Unlock code 0x10");
+
+            byte[] err = ShopPackets.confirm(ShopPackets.ERROR);
+            ByteBuffer eb = ByteBuffer.wrap(err).order(ByteOrder.LITTLE_ENDIAN);
+            checkEquals(7, err.length, "Shop error packet length includes trailing u32");
+            checkEquals(0x055F, eb.getShort() & 0xffff, "Shop error header");
+            checkEquals(ShopPackets.ERROR, eb.get(), "Shop error code 0x08");
+            checkEquals(0, eb.getInt(), "Shop error trailing u32 value");
         });
     }
 
