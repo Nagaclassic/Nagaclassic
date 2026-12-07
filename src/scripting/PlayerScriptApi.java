@@ -81,6 +81,7 @@ public final class PlayerScriptApi {
                 (int) AbstractScriptManager.number(args, 1, 1, 6),
                 (int) AbstractScriptManager.number(args, 2, 1, 200),
                 (int) AbstractScriptManager.number(args, 3, 1, 200)));
+        api.method("isPartyDailyLimitReached", this::isPartyDailyLimitReached);
         api.method("removeAll", args -> MapleInventoryManipulator.removeAll(session.getPlayer().getClient(), itemId(args)));
         api.method("sendNotice", args -> {
             int type = args.length > 1 ? (int) AbstractScriptManager.number(args, 0, 1, 40) : StatPackets.CHAT_SYSTEM;
@@ -227,6 +228,18 @@ public final class PlayerScriptApi {
 
     private int questStatus(Object[] args) throws Exception {
         return ClassicQuests.status(session.getPlayer().getId(), AbstractScriptManager.number(args, 0, 1, 0xffffffffL));
+    }
+
+    private boolean isPartyDailyLimitReached(Object[] args) throws Exception {
+        long recordId = AbstractScriptManager.number(args, 0, 1, 0xffffffffL);
+        int maxPerDay = (int) AbstractScriptManager.number(args, 1, 1, 100);
+        long nowMs = System.currentTimeMillis();
+        for (long memberId : net.server.world.MapleParty.memberIds(session.getPlayer().getId())) {
+            if (ClassicQuests.dailyCount(memberId, recordId, nowMs) >= maxPerDay) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

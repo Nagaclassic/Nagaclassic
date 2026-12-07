@@ -283,6 +283,14 @@ public final class MapleParty {
         }
     }
 
+    /** Online/stored member IDs in the character's current party, or only the character ID if unpartied. */
+    public static List<Long> memberIds(long characterId) {
+        synchronized (LOCK) {
+            MapleParty party = PARTIES.get(characterId);
+            return party == null ? Collections.singletonList(characterId) : new ArrayList<>(party.members.keySet());
+        }
+    }
+
     /** The leader's party when all members (at least two) are online in the leader's field, else empty. */
     public static List<ClassicGameSession> eventParty(ClassicGameSession leader) {
         CharacterStore.Stored character = leader.currentCharacter();

@@ -456,7 +456,7 @@ public final class ShopAndPqTest {
                 warpedMap.clear();
                 partyMessages.clear();
                 EventInstanceManager hpq = new EventInstanceManager(
-                        AbstractScriptManager.Kind.EVENT, "HenesysPQ", mockParty.subList(0, 2), 0, worker, ignored -> { });
+                        AbstractScriptManager.Kind.EVENT, "HenesysPQ", mockParty.subList(0, 3), 0, worker, ignored -> { });
                 check(hpq.open(), "HenesysPQ event opens cleanly");
                 checkEquals("summon", hpq.getProperty("stage"), "HenesysPQ starts in summon stage");
                 checkEquals(80003000L, warpedMap.get("Player1"), "Player1 warped to Primrose Hill");
@@ -475,6 +475,16 @@ public final class ShopAndPqTest {
                 checkEquals(10001050L, warpedMap.get("Player1"), "Player1 warped back to 10001050 on Moon Bunny death");
                 checkEquals(10001050L, warpedMap.get("Player2"), "Player2 warped back to 10001050 on Moon Bunny death");
                 check(partyMessages.stream().anyMatch(msg -> msg.contains("Moon Bunny was defeated")), "Party failure notice broadcast on Moon Bunny death");
+
+                warpedMap.clear();
+                EventInstanceManager hpqLeave = new EventInstanceManager(
+                        AbstractScriptManager.Kind.EVENT, "HenesysPQ", mockParty.subList(0, 3), 0, worker, ignored -> { });
+                check(hpqLeave.open(), "HenesysPQ 3-player event opens");
+                warpedMap.clear();
+                hpqLeave.left(3L, "quit");
+                worker.submit(() -> null).get(2, TimeUnit.SECONDS);
+                check(hpqLeave.isClosed(), "HenesysPQ aborts when party drops below 3 players");
+                checkEquals(80003300L, warpedMap.get("Player1"), "Remaining HPQ players warped to exit map when below 3");
             } finally {
                 worker.shutdownNow();
             }
@@ -496,25 +506,111 @@ public final class ShopAndPqTest {
             check(r != null && r.has("act"), "HPQ reactor script loaded: " + rid);
         }
         boolean[] hpqChecked = { false };
+        boolean[] dailyReached = { false };
+        boolean[] hpqStarted = { false };
+        List<String> toryNotices = new ArrayList<>();
         AbstractScriptManager.Api hpqApi = new AbstractScriptManager.Api()
                 .method("getMapId", a -> 10001050L)
                 .method("getMaxLevel", a -> constants.ExpTable.MAX_LEVEL)
                 .method("sendSimple", a -> null)
-                .method("sendOk", a -> null)
+                .method("sendOk", a -> {
+                    toryNotices.add(AbstractScriptManager.text(a, 0));
+                    return null;
+                })
                 .method("dispose", a -> null)
+                .method("isPartyDailyLimitReached", a -> {
+                    checkEquals(800019L, AbstractScriptManager.number(a, 0, 1, 0xffffffffL), "HPQ daily counter key");
+                    checkEquals(3L, AbstractScriptManager.number(a, 1, 1, 100), "HPQ daily limit is 3");
+                    return dailyReached[0];
+                })
+                .method("isEventActive", a -> false)
+                .method("startPartyQuest", a -> {
+                    hpqStarted[0] = true;
+                    return true;
+                })
                 .method("checkParty", a -> {
-                    AbstractScriptManager.number(a, 0, 1, 6);
-                    AbstractScriptManager.number(a, 1, 1, 6);
-                    AbstractScriptManager.number(a, 2, 1, 200);
+                    checkEquals(3L, AbstractScriptManager.number(a, 0, 1, 6), "HPQ min party size is 3");
+                    checkEquals(3L, AbstractScriptManager.number(a, 1, 1, 6), "HPQ max party size is 3");
+                    checkEquals(11L, AbstractScriptManager.number(a, 2, 1, 200), "HPQ min level is 11");
                     long maxLevel = AbstractScriptManager.number(a, 3, 1, 200);
                     checkEquals(constants.ExpTable.MAX_LEVEL, maxLevel, "HPQ entry max level matches ExpTable.MAX_LEVEL");
                     hpqChecked[0] = true;
-                    return "NO_PARTY";
+                    return "OK";
                 });
         AbstractScriptManager tory = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, "800019", "cm", hpqApi);
         tory.call("start");
         tory.call("action", 1, 0, 0);
         check(hpqChecked[0], "HPQ entry checkParty bounds validated");
+        check(hpqStarted[0], "HPQ starts when party rules and daily limit pass");
+
+        dailyReached[0] = true;
+        hpqStarted[0] = false;
+        toryNotices.clear();
+        AbstractScriptManager toryBlocked = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, "800019", "cm", hpqApi);
+        toryBlocked.call("start");
+        toryBlocked.call("action", 1, 0, 0);
+        check(!hpqStarted[0], "HPQ entry blocked when daily limit reached");
+        check(toryNotices.stream().anyMatch(m -> m.contains("3 times today")), "HPQ daily limit denial message shown");
+
+        long[] growlieRecordId = { 0L };
+        boolean[] growlieGaveForbiddenSeed = { false };
+        long[] growlieExp = { 0L };
+        AbstractScriptManager.Api growlieEimApi = new AbstractScriptManager.Api()
+                .method("getProperty", a -> "defend")
+                .method("removeAllPartyItems", a -> null)
+                .method("givePartyExp", a -> {
+                    growlieExp[0] = AbstractScriptManager.number(a, 0, 0, Integer.MAX_VALUE);
+                    return null;
+                })
+                .method("givePartyItems", a -> {
+                    if (AbstractScriptManager.number(a, 0, 1, Integer.MAX_VALUE) == 4000159L) {
+                        growlieGaveForbiddenSeed[0] = true;
+                    }
+                    return null;
+                })
+                .method("recordPartyDailyClear", a -> {
+                    growlieRecordId[0] = AbstractScriptManager.number(a, 0, 1, 0xffffffffL);
+                    return null;
+                })
+                .method("broadcastMessage", a -> null)
+                .method("warpParty", a -> null)
+                .method("dispose", a -> null);
+        AbstractScriptManager.Api growlieApi = new AbstractScriptManager.Api()
+                .method("getEventInstance", a -> growlieEimApi)
+                .method("isLeader", a -> true)
+                .method("haveItem", a -> true)
+                .method("gainItem", a -> true)
+                .method("eventAction", a -> null)
+                .method("dispose", a -> null);
+        AbstractScriptManager growlie = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, "800021", "cm", growlieApi);
+        growlie.call("start");
+        checkEquals(800019L, growlieRecordId[0], "Growlie records HPQ daily clear on 800019");
+        checkEquals(1600L, growlieExp[0], "Growlie clear EXP remains 1600");
+        check(!growlieGaveForbiddenSeed[0], "Growlie does not grant missing WZ item 4000159");
+
+        long nowMs = 1795392000000L;
+        long today = ((Number) Reflect.call("server.quest.RecurringQuests", "period",
+                Reflect.t(boolean.class, long.class), false, nowMs)).longValue();
+        FakeJdbc emptyJdbc = new FakeJdbc();
+        checkEquals(0, (Integer) Reflect.call("server.quest.ClassicQuests", "dailyCount",
+                Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
+                emptyJdbc.connection(), 42L, 800019L, nowMs), "Daily count defaults to 0 without row");
+        FakeJdbc yesterdayJdbc = new FakeJdbc()
+                .rows("SELECT r.progress FROM questprogress", new Object[] { (today - 1) + ":3" });
+        checkEquals(0, (Integer) Reflect.call("server.quest.ClassicQuests", "dailyCount",
+                Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
+                yesterdayJdbc.connection(), 42L, 800019L, nowMs), "Daily count resets to 0 on new UTC day");
+        FakeJdbc incrementJdbc = new FakeJdbc()
+                .rows("SELECT r.progress FROM questprogress", new Object[] { today + ":2" })
+                .updates("INSERT IGNORE INTO queststatus", 1)
+                .updates("INSERT INTO questprogress", 1);
+        checkEquals(3, (Integer) Reflect.call("server.quest.ClassicQuests", "incrementDailyCount",
+                Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
+                incrementJdbc.connection(), 42L, 800019L, nowMs), "Daily count increments from 2 to 3");
+        check(incrementJdbc.log.stream().anyMatch(s -> s.contains("INSERT IGNORE INTO queststatus") && s.contains("800019")),
+                "incrementDailyCount writes queststatus row");
+        check(incrementJdbc.log.stream().anyMatch(s -> s.contains("INSERT INTO questprogress") && s.contains(today + ":3")),
+                "incrementDailyCount stores day:count in questprogress");
     }
 
     private static void writeXml(Path file, String content) throws IOException {

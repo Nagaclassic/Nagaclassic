@@ -98,7 +98,8 @@ function playerLeft(playerName, reason) {
     if (eim.isDisposed()) {
         return;
     }
-    if (eim.getProperty("stage") !== "clear" && eim.getPlayerCount() < 2) {
+    // Source: MeowDB (exact 3 players required)
+    if (eim.getProperty("stage") !== "clear" && eim.getPlayerCount() < 3) {
         eim.broadcastMessage("Not enough party members remain on Primrose Hill. Returning to exit.");
         clearAllPqItems();
         eim.warpParty(EXIT_MAP, 1);

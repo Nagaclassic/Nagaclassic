@@ -304,6 +304,16 @@ public final class EventInstanceManager {
             }
             return null;
         });
+        api.method("recordPartyDailyClear", args -> {
+            long recordId = AbstractScriptManager.number(args, 0, 1, 0xffffffffL);
+            long nowMs = System.currentTimeMillis();
+            for (Member member : snapshot()) {
+                if (member.available()) {
+                    server.quest.ClassicQuests.incrementDailyCount(member.id(), recordId, nowMs);
+                }
+            }
+            return null;
+        });
         api.method("removeAllPartyItems", args -> {
             int itemId = (int) AbstractScriptManager.number(args, 0, 1, Integer.MAX_VALUE);
             for (Member member : snapshot()) {

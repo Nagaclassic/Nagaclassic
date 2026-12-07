@@ -1,7 +1,6 @@
 // Credits: NagasakiGG
 // Growlie - Primrose Hill boss/objective NPC (80003000)
 var RICE_CAKE = 4001023;
-var REWARD_SEED = 4000159;
 var SEEDS = [4001017, 4001018, 4001019, 4001020, 4001021, 4001022];
 
 function start() {
@@ -32,8 +31,9 @@ function start() {
     }
     eim.removeAllPartyItems(RICE_CAKE);
     eim.givePartyExp(1600);
-    eim.givePartyItems(REWARD_SEED, 1);
-    eim.broadcastMessage("Mmm, delicious Rice Cakes! Everyone earned 1,600 EXP and 1 Primrose Seed!");
+    // Source: MeowDB (max 3 daily clears)
+    eim.recordPartyDailyClear(800019);
+    eim.broadcastMessage("Mmm, delicious Rice Cakes! Everyone earned 1,600 EXP!");
     eim.warpParty(80003300, 1);
     eim.dispose();
     cm.dispose();

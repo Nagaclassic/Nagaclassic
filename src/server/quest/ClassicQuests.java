@@ -527,6 +527,65 @@ public final class ClassicQuests {
         }
     }
 
+    /** Daily counter stored in queststatus(status=0) + questprogress(progressid=0) as UTC day:count. */
+    public static int dailyCount(long characterId, long recordId, long nowMs) throws Exception {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return dailyCount(connection, characterId, recordId, nowMs);
+        }
+    }
+
+    static int dailyCount(Connection connection, long characterId, long recordId, long nowMs) throws SQLException {
+        long day = RecurringQuests.period(false, nowMs);
+        try (PreparedStatement query = connection.prepareStatement("SELECT r.progress FROM questprogress r JOIN queststatus q ON q.queststatusid=r.queststatusid"
+                + " WHERE q.characterid=? AND q.quest=? AND r.progressid=" + SCRIPT_PROGRESS)) {
+            query.setLong(1, characterId);
+            query.setLong(2, recordId);
+            try (ResultSet row = query.executeQuery()) {
+                if (!row.next()) {
+                    return 0;
+                }
+                String raw = row.getString(1);
+                int sep = raw == null ? -1 : raw.indexOf(':');
+                if (sep <= 0 || sep + 1 >= raw.length()) {
+                    return 0;
+                }
+                try {
+                    long storedDay = Long.parseLong(raw.substring(0, sep));
+                    int count = Integer.parseInt(raw.substring(sep + 1));
+                    return storedDay == day && count > 0 ? count : 0;
+                } catch (NumberFormatException ignored) {
+                    return 0;
+                }
+            }
+        }
+    }
+
+    /** Increments today's daily counter in queststatus(status=0) + questprogress(progressid=0) and returns the new count. */
+    public static int incrementDailyCount(long characterId, long recordId, long nowMs) throws Exception {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return incrementDailyCount(connection, characterId, recordId, nowMs);
+        }
+    }
+
+    static int incrementDailyCount(Connection connection, long characterId, long recordId, long nowMs) throws SQLException {
+        long day = RecurringQuests.period(false, nowMs);
+        int next = dailyCount(connection, characterId, recordId, nowMs) + 1;
+        try (PreparedStatement ensureStatus = connection.prepareStatement(
+                "INSERT IGNORE INTO queststatus(characterid,quest,status,`time`,forfeited) VALUES (?,?,0,0,0)")) {
+            ensureStatus.setLong(1, characterId);
+            ensureStatus.setLong(2, recordId);
+            ensureStatus.executeUpdate();
+        }
+        try (PreparedStatement update = connection.prepareStatement("INSERT INTO questprogress(queststatusid,progressid,progress)"
+                + " SELECT queststatusid," + SCRIPT_PROGRESS + ",? FROM queststatus WHERE characterid=? AND quest=? ON DUPLICATE KEY UPDATE progress=VALUES(progress)")) {
+            update.setString(1, day + ":" + next);
+            update.setLong(2, characterId);
+            update.setLong(3, recordId);
+            update.executeUpdate();
+        }
+        return next;
+    }
+
     public static List<Progress> records(long characterId) throws Exception {
         try (Connection connection = DatabaseConnection.getConnection()) {
             return records(connection, characterId);
