@@ -218,6 +218,40 @@ public final class ClassicFormulas {
         }
     }
 
+    /** Highest multiplier of a weapon over all of its actions; the attack request does not say which one was used. */
+    public static double maxWeaponMultiplier(int weaponCategory) {
+        double best = 0.0;
+        for (Action action : Action.values()) {
+            best = Math.max(best, weaponMultiplier(weaponCategory, action));
+        }
+        return best;
+    }
+
+    /**
+     * Primary and secondary stat of a weapon family (MeowDB Dealing Damage): bow and crossbow DEX / STR,
+     * dagger and claw LUK / STR + DEX, every other weapon (wand and staff hits included) STR / DEX.
+     */
+    public static int[] weaponStats(int weaponCategory, int totalStr, int totalDex, int totalLuk) {
+        switch (weaponCategory) {
+            case 145: case 146:
+                return new int[] { totalDex, totalStr };
+            case 133: case 147:
+                return new int[] { totalLuk, totalStr + totalDex };
+            default:
+                return new int[] { totalStr, totalDex };
+        }
+    }
+
+    /**
+     * Highest damage of one hit before the final clamp, following the post-roll pipeline without defense
+     * (which only lowers it): Raw * Element * LevelScale * (1 + CritDamage) for a critical hit.
+     */
+    public static double hitUpperBound(double rawMax, double elementMultiplier, int playerLevel, int mobLevel,
+            boolean critical, double critDamage) {
+        double value = rawMax * elementMultiplier * levelScale(playerLevel, mobLevel);
+        return critical ? value * (1.0 + critDamage) : value;
+    }
+
     public static double physicalRawMin(int skillDamagePercent, int masteryLevel, int totalWatk,
             int primary, int secondary, double weaponMult, int attackPower, int statDiv, int apDiv) {
         return physicalRaw(skillDamagePercent, totalWatk, 0.8, primary * masteryFactor(masteryLevel),
@@ -479,9 +513,22 @@ public final class ClassicFormulas {
         return Math.min(MAX_INCOMING_DAMAGE, (long) taken);
     }
 
-    /** Meso drop pile estimate: {@code floor((floor(2.1 * MonsterLevel) + 3) * roll / 100)}, roll in 90..110. */
+    /**
+     * Meso pile of a monster: {@code floor((floor(2.1 * MonsterLevel) + 3) * roll / 100)}, roll in 90..110, at least 1.
+     * Not published by MeowDB; it matches the Classic drop list's low-level piles (Snail 4..6).
+     */
     public static int mesoDropAmount(int monsterLevel, int roll90to110) {
-        int base = (int) Math.floor(2.1 * monsterLevel) + 3;
-        return base * roll90to110 / 100;
+        int base = (int) Math.floor(2.1 * Math.max(1, monsterLevel)) + 3;
+        return Math.max(1, base * roll90to110 / 100);
+    }
+
+    /**
+     * Respawn delay of a spawn point (MeowDB Spawns): the first global respawn tick (every 7.56 s) at or after
+     * the death plus the point's cooldown (5 s for a wave point, its own timer for a timed point).
+     */
+    public static long respawnDelay(long deathMillis, long cooldownMillis) {
+        long ready = deathMillis + Math.max(0L, cooldownMillis);
+        long tick = (ready + RESPAWN_TICK_MS - 1) / RESPAWN_TICK_MS * RESPAWN_TICK_MS;
+        return tick - deathMillis;
     }
 }

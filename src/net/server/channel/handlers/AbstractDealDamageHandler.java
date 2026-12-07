@@ -28,9 +28,9 @@ import tools.data.input.SeekableLittleEndianAccessor;
  * - MOB_COUNT: targets against the level's mobCount.
  * - ATTACK_COUNT: hits on one target against the level's attackCount.
  * - GM_SKILL: a GM book skill (800) of a character without the GM flag.
- * Not checked (no verified Classic basis): the basic attack (skill 0), range (the character position is the
- * client's claim), damage (no Classic damage formula; Skill.wz has no fixdamage), skills or levels without
- * these Skill.wz values, and modifiers that could raise them.
+ * - HIGH_DAMAGE: each hit against the Classic maximum of the attack (maxHitDamage, ClassicFormulas).
+ * Not checked (no verified Classic basis): range (the character position is the client's claim), skills or levels
+ * without these Skill.wz values, and hits of skills without damage, mad or the Heal formula.
  */
 public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandler {
     private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(AbstractDealDamageHandler.class.getName());
@@ -283,7 +283,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
                         if (effect != null && effect.getSourceId() == server.MapleStatEffect.HEAL) chr.setHealPaid(attack.targets.size());
                         // MoopleDEV: an attack ends Dark Sight ("cannot attack while hidden").
                         if (chr.getBuffedValue(client.TemporaryStat.DARK_SIGHT) != null) chr.cancelEffects(client.TemporaryStat.DARK_SIGHT);
-                        applied = applyAttack(s, attack, skill);
+                        applied = applyAttack(s, attack, skill, found);
                     }
                 }
                 if (refusal != null) {
@@ -383,17 +383,102 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
         }
     }
 
-    /** Applies each target's summed damage; the map rewards all eligible contributors before publishing a kill. */
-    protected static boolean applyAttack(ClassicGameSession session, Attack attack, AttackSkill skill) throws Exception {
+    /** Passives whose crdX raises the critical damage (String.wz): Critical Shot, Critical Throw. */
+    private static final int[] CRITICAL_DAMAGE = { 3000000, 4100001 };
+    private static final int LUCKY_SEVEN = 4001003;
+
+    /**
+     * The highest damage one hit of this attack may deal on a monster of mobLevel and mobElemAttr, after
+     * ClassicFormulas (MeowDB Dealing Damage) at its highest roll and without defense; 0 when there is no bound
+     * (no weapon, or a skill without damage, mad or the Heal formula).
+     * - Physical: MAX with the weapon's highest action multiplier (Lucky Seven 3.0), StatDiv 100, APDiv 50.
+     *   TotalWATK is the equipment's, the projectile's and the buffs' attack; the buffs also count as Attack Power.
+     * - Magic (Skill.wz mad): MAX of MagicTotal and TotalINT. Heal: its undead damage with r = 1.2 and two targets.
+     * - Critical hit: 1 + 20 % + the crdX of the learned crit passives.
+     * - Job modifiers the server does not track: Combo and Panic/Coma (Crusader), charges (White Knight),
+     *   Element Amplification (Fire/Poison and Ice/Lightning Mage) at their highest values.
+     */
+    public static long maxHitDamage(MapleCharacter chr, Attack attack, AttackSkill skill, int mobLevel, String mobElemAttr,
+            boolean critical) throws Exception {
+        server.MapleStatEffect effect = skill.effect;
+        String element = skill.skill == null ? null : skill.skill.getProperties().get("elemAttr");
+        double raw;
+        if (effect != null && effect.getSourceId() == server.MapleStatEffect.HEAL) {
+            double pool = constants.ClassicFormulas.healPool(chr.getTotalInt(), chr.getTotalLuk(), chr.getTotalMagic(), effect.getX(), 2, 1.2);
+            raw = constants.ClassicFormulas.healUndeadDamage(pool, 2);
+            element = null;
+        } else if (effect != null && effect.has("mad")) {
+            raw = constants.ClassicFormulas.magicRawMax(effect.getValue("mad"), chr.getTotalMagic(), chr.getTotalInt());
+        } else {
+            Integer weapon = chr.getRecord().equipment.get(WEAPON);
+            int percent = effect == null ? 100 : effect.getDamage();
+            if (weapon == null || percent <= 0) return 0;
+            int category = weapon / 10000;
+            double multiplier = constants.ClassicFormulas.maxWeaponMultiplier(category);
+            if (attack.skillId == LUCKY_SEVEN) multiplier = Math.max(multiplier, 3.0);
+            if (attack.skillId == DRAIN) multiplier = Math.max(multiplier, 2.5);
+            int[] stats = constants.ClassicFormulas.weaponStats(category, chr.getTotalStr(), chr.getTotalDex(), chr.getTotalLuk());
+            int buff = chr.getAttackPower();
+            int watk = chr.getTotalWatk() + buff
+                    + (attack.bulletItemId > 0 ? server.MapleItemInformationProvider.getInstance().getWatkForProjectile((int) attack.bulletItemId) : 0);
+            raw = constants.ClassicFormulas.physicalRawMax(percent, watk, stats[0], stats[1], multiplier, buff, 100, 50);
+        }
+        if (raw <= 0) return 0;
+        double critDamage = constants.ClassicFormulas.BASE_CRIT_DAMAGE;
+        for (int id : CRITICAL_DAMAGE) {
+            server.MapleStatEffect passive = critical ? passive(chr, id) : null;
+            if (passive != null) critDamage += passive.getValue("crdX") == null ? 0 : passive.getValue("crdX") / 100.0;
+        }
+        double element1 = element == null || element.trim().isEmpty() ? 1.0 : constants.ClassicFormulas.elementMultiplier(element, mobElemAttr);
+        double bound = constants.ClassicFormulas.hitUpperBound(raw * jobModifierBound(chr.getJob()), element1, chr.getLevel(), mobLevel,
+                critical, critDamage);
+        return constants.ClassicFormulas.clampDamage(bound) + 1;
+    }
+
+    /** Highest multiplier of the job's modifiers that the server does not track. */
+    private static double jobModifierBound(int job) {
+        switch (job) {
+            case 111: return constants.ClassicFormulas.comboAttackMultiplier(30) * constants.ClassicFormulas.panicComaMultiplier(5);
+            case 121: return constants.ClassicFormulas.chargeMultiplier(30) * 1.25;
+            case 211: case 221: return constants.ClassicFormulas.elementAmpDamagePercent(30) / 100.0;
+            default: return 1.0;
+        }
+    }
+
+    /**
+     * Applies each target's summed damage; the map rewards all eligible contributors before publishing a kill. A hit
+     * above maxHitDamage is HIGH_DAMAGE evidence and, when the rule rejects, lowered to that maximum.
+     */
+    protected static boolean applyAttack(ClassicGameSession session, Attack attack, AttackSkill skill,
+            List<AutobanManager.Evidence> found) throws Exception {
         MapleMap map = session.fieldLife().map();
         if (map == null) return false;
         MapleCharacter chr = session.getPlayer();
         long characterId = session.currentCharacter().id;
         boolean clampDamage = !chr.isGM();
+        boolean checkDamage = AutobanFactory.HIGH_DAMAGE.isEnabled();
+        boolean lower = AutobanFactory.HIGH_DAMAGE.rejects(chr);
         long[] amounts = new long[attack.targets.size()];
         for (int index = 0; index < attack.targets.size(); index++) {
-            for (long damage : attack.targets.get(index).damage) {
+            TargetHit target = attack.targets.get(index);
+            server.life.MapleMonsterStats mob = checkDamage ? map.getMonsterStats(target.objectId) : null;
+            long[] limits = { -1, -1 };
+            for (int hit = 0; hit < target.damage.length; hit++) {
+                long damage = target.damage[hit];
                 long capped = clampDamage ? Math.min(damage, constants.ClassicFormulas.MAX_DAMAGE) : damage;
+                int kind = target.critical[hit] ? 1 : 0;
+                if (mob != null && damage > 0 && limits[kind] < 0) {
+                    limits[kind] = maxHitDamage(chr, attack, skill, mob.getLevel(), mob.elemAttr, target.critical[hit]);
+                }
+                long limit = mob == null || damage <= 0 ? 0 : limits[kind];
+                if (limit > 0 && damage > limit) {
+                    if (found.stream().noneMatch(e -> e.rule == AutobanFactory.HIGH_DAMAGE)) {
+                        found.add(AutobanManager.Evidence.of(AutobanFactory.HIGH_DAMAGE, chr,
+                                "skill=" + attack.skillId + " level=" + attack.skillLevel + " target=" + target.objectId + " mob=" + mob.getId(),
+                                "damage=" + damage + " critical=" + target.critical[hit], "max=" + limit + " mobLevel=" + mob.getLevel(), lower));
+                    }
+                    if (lower) capped = Math.min(capped, limit);
+                }
                 amounts[index] = Math.addExact(amounts[index], capped);
             }
         }

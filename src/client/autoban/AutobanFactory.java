@@ -47,7 +47,13 @@ public enum AutobanFactory {
      * without the GM flag (characters.gm; /gmoff does not count). No legitimate player has these skills, so it
      * bans at once by default, on SPECIAL_MOVE and on CLOSE_RANGE_ATTACK.
      */
-    GM_SKILL(1, -1, Mode.BAN, Mode.BAN);
+    GM_SKILL(1, -1, Mode.BAN, Mode.BAN),
+    /**
+     * A hit above the Classic maximum of the attack (MoopleDEV HIGH_DAMAGE; AbstractDealDamageHandler.maxHitDamage):
+     * the MeowDB damage formula at its highest roll, without monster defense. Log by default, at most reject, which
+     * lowers such a hit to that maximum: equipment upgrades and some job modifiers are not modelled yet.
+     */
+    HIGH_DAMAGE(1, -1, Mode.LOG, Mode.REJECT);
 
     /** Skill book of the Classic GM job (Skill.wz 800.img). */
     public static final int GM_SKILL_BOOK = 800;

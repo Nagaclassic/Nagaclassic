@@ -434,6 +434,14 @@ public class MapleMap {
         }
     }
 
+    /** Mob.wz stats of a living monster, or null. */
+    public server.life.MapleMonsterStats getMonsterStats(long objectId) {
+        synchronized (lifeLock) {
+            MapleMonster monster = monsters.get(objectId);
+            return monster == null ? null : monster.getStats();
+        }
+    }
+
     public boolean isMonsterController(long characterId, long objectId) {
         synchronized (lifeLock) {
             MapleMonster monster = monsters.get(objectId);
@@ -504,7 +512,8 @@ public class MapleMap {
                 dropFromMonster(monster, characterId);
                 SpawnPoint spawn = monster.getSpawn();
                 if (spawn.respawns()) {
-                    TIMER.schedule(() -> respawn(spawn), spawn.respawnDelay(respawnMillis), TimeUnit.MILLISECONDS);
+                    TIMER.schedule(() -> respawn(spawn), constants.ClassicFormulas.respawnDelay(System.currentTimeMillis(),
+                            spawn.respawnDelay(respawnMillis)), TimeUnit.MILLISECONDS);
                 }
             }
             return new DamageResult(true, killed, applied, monster.getHp(), killed ? monster.getStats().experience : 0, monster.getMaxHp(),
@@ -599,7 +608,7 @@ public class MapleMap {
 
     /**
      * MoopleDEV dropFromMonster: each drop_data row rolls chance * drop rate out of 1,000,000; drops spread
-     * 25 px apart around the monster. Mesos (minimum..maximum times the meso rate), USE/SETUP/ETC items and
+     * 25 px apart around the monster. Mesos (ClassicFormulas.mesoDropAmount times the meso rate), USE/SETUP/ETC items and
      * equipment of the categories the server can encode (ClassicEquipment); the items of running events
      * (EventDrops) instead of global drops.
      */
@@ -621,8 +630,8 @@ public class MapleMap {
             if (entry.itemId != 0 && ItemStore.typeOf(entry.itemId) == null && !droppableEquipment(entry.itemId)) continue;
             int quantity;
             if (entry.itemId == 0) {
-                // MoopleDEV: Randomizer.nextInt(max - min) + min, times the meso rate.
-                long mesos = (entry.maximum > entry.minimum ? entry.minimum + RANDOM.nextInt(entry.maximum - entry.minimum) : entry.minimum)
+                // The drop list decides whether mesos drop; the pile follows the monster level, times the meso rate.
+                long mesos = constants.ClassicFormulas.mesoDropAmount(monster.getStats().getLevel(), 90 + RANDOM.nextInt(21))
                         * (long) ServerConstants.MESO_RATE;
                 if (mesos <= 0 || mesos > Integer.MAX_VALUE) continue;
                 quantity = (int) mesos;

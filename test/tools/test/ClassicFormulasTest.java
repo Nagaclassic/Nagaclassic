@@ -241,6 +241,22 @@ public final class ClassicFormulasTest {
         checkEq(50_000_000L, ClassicFormulas.damageTaken(100_000_000, 100, 1.0, 0, 1), "Damage taken cap 50M");
         checkEq(66, ClassicFormulas.mesoDropAmount(30, 100), "Meso drop estimate");
         checkTrue(ClassicFormulas.outgoingHitChance(50, 30, 30, 10) > 0.99, "Hit chance high ACC");
+        checkEq(4, ClassicFormulas.mesoDropAmount(1, 90), "Meso drop Lv 1 low roll");
+        checkEq(5, ClassicFormulas.mesoDropAmount(1, 110), "Meso drop Lv 1 high roll");
+
+        // Respawn on the global 7.56 s tick after the cooldown
+        checkEq(7560L, ClassicFormulas.respawnDelay(0L, 5000L), "Respawn first tick");
+        checkEq(5000L, ClassicFormulas.respawnDelay(2560L, 5000L), "Respawn exactly on tick");
+        checkEq(15120L - 3000L, ClassicFormulas.respawnDelay(3000L, 5000L), "Respawn next tick");
+
+        // Hit bound: weapon families and highest action
+        checkClose(3.5, ClassicFormulas.maxWeaponMultiplier(143), 1e-9, "Spear highest action");
+        checkClose(2.5, ClassicFormulas.maxWeaponMultiplier(147), 1e-9, "Claw highest action");
+        checkEq(30, ClassicFormulas.weaponStats(147, 10, 20, 30)[0], "Claw primary LUK");
+        checkEq(30, ClassicFormulas.weaponStats(147, 10, 20, 30)[1], "Claw secondary STR + DEX");
+        checkEq(20, ClassicFormulas.weaponStats(145, 10, 20, 30)[0], "Bow primary DEX");
+        checkClose(120.0, ClassicFormulas.hitUpperBound(100.0, 1.0, 30, 30, true, 0.20), 1e-9, "Critical bound");
+        checkClose(100.0 / 1.005, ClassicFormulas.hitUpperBound(100.0, 1.0, 30, 31, false, 0.20), 1e-9, "Level gap bound");
     }
 
     private static void testRuntimeStoreProgressionAndSafetyCharm() throws Exception {

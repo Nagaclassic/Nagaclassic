@@ -79,7 +79,7 @@ public final class ConfigurationTest {
                     || !ServerConstants.DEFAULT_DB_USER.equals(ServerConstants.DB_USER)
                     || !ServerConstants.DEFAULT_DB_PASS.equals(ServerConstants.DB_PASS)
                     || ServerConstants.CHARACTER_START_MAP != 1L || ServerConstants.CHARACTER_START_PORTAL != 0
-                    || ServerConstants.QUEST_1002_INITIAL_HP != 25 || ServerConstants.MONSTER_RESPAWN_INTERVAL_MS != 10000L
+                    || ServerConstants.QUEST_1002_INITIAL_HP != 25 || ServerConstants.MONSTER_RESPAWN_INTERVAL_MS != 5000L
                     || ServerConstants.GM_CHARACTER_START_MAP != 900000000L || ServerConstants.GM_CHARACTER_START_PORTAL != 0
                     || ServerConstants.GM_CHARACTER_JOB != 800
                     || !"1:1002999,5:1042999,6:1062999,7:1072999,11:1322999".equals(ServerConstants.GM_CHARACTER_EQUIPMENT)

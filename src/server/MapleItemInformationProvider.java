@@ -104,6 +104,13 @@ public final class MapleItemInformationProvider {
         return info == null ? 100 : MapleDataTool.getValueInt(info, "slotMax", 100);
     }
 
+    /** MoopleDEV getWatkForProjectile: info/incPAD of a throwing star or arrow, 0 when absent. */
+    public int getWatkForProjectile(int itemId) throws IOException {
+        MapleData item = getItemData(itemId);
+        MapleData info = item == null ? null : MapleDataTool.child(item, "info");
+        return info == null ? 0 : MapleDataTool.getValueInt(info, "incPAD", 0);
+    }
+
     /** info/quest of a stackable item: only visible and collectable while its quest is active. */
     public boolean isQuestItem(int itemId) throws IOException {
         MapleData item = getItemData(itemId);

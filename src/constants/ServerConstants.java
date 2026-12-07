@@ -48,7 +48,8 @@ public final class ServerConstants {
     public static final long DEFAULT_CHARACTER_START_MAP = 1L;
     public static final int DEFAULT_CHARACTER_START_PORTAL = 0;
     public static final int DEFAULT_QUEST_1002_INITIAL_HP = 25;
-    public static final long DEFAULT_MONSTER_RESPAWN_INTERVAL_MS = 10_000L;
+    /** Cooldown of a wave spawn point; the respawn itself waits for the next global tick (ClassicFormulas.respawnDelay). */
+    public static final long DEFAULT_MONSTER_RESPAWN_INTERVAL_MS = ClassicFormulas.WAVE_COOLDOWN_MS;
 
     // =========================================================================
     // [5] GM Character Defaults (accounts with gm > 0)
