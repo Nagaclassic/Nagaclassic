@@ -94,15 +94,19 @@ public final class MobPackets {
     }
 
     /**
-     * DAMAGE_MONSTER (MoopleDEV damageMonster): shows damage without an attack. 1C7B020 reads u8 kind, u64 damage and, only
-     * for a monster that other monsters can hurt, u64 HP and u64 maximum HP; they are always sent.
+     * DAMAGE_MONSTER (MoopleDEV damageMonster, 0x03E8): shows damage without an attack. Reader 1C7B020 reads u8 kind
+     * (anything != 2 shows the number), u64 damage and, only when damagedByMob > 0, u64 HP and u64 maximum HP.
      */
     public static byte[] damageMonster(MonsterSnapshot monster, long damage) {
-        return damageMonster(monster.objectId, damage, monster.hp, monster.maxHp);
+        return damageMonster(monster.objectId, damage, monster.damagedByMob, monster.hp, monster.maxHp);
     }
 
-    static byte[] damageMonster(long objectId, long damage, long hp, long maxHp) {
-        return new PacketWriter().opcode(SendOpcode.DAMAGE_MONSTER).u32(objectId).u8(0).u64(damage).u64(hp).u64(maxHp).bytes();
+    static byte[] damageMonster(long objectId, long damage, boolean damagedByMob, long hp, long maxHp) {
+        PacketWriter w = new PacketWriter().opcode(SendOpcode.DAMAGE_MONSTER).u32(objectId).u8(0).u64(damage);
+        if (damagedByMob) {
+            w.u64(hp).u64(maxHp);
+        }
+        return w.bytes();
     }
 
     /** CANCEL_MONSTER_STATUS: u32 object, 20-byte mask, u8 and for a movement status one u8. */

@@ -213,6 +213,24 @@ final class PacketCases {
         c.put("mob.health", () -> bytes(MOB, "health", t(L, I), 5001L, 37));
         c.put("mob.movementBroadcast", () -> bytes(MOB, "movementBroadcast", t(type("server.life.MonsterMovement")),
                 new server.life.MonsterMovement(5001L, 3, 10, 20, 4, 1, true, new byte[] { 1, 2, 3, 4, 5 })));
+        c.put("mob.damageMonster.normal", () -> bytes(MOB, "damageMonster", t(L, L, Z, L, L), 5001L, 30L, false, 70L, 100L));
+        c.put("mob.damageMonster.friendly", () -> bytes(MOB, "damageMonster", t(L, L, Z, L, L), 5001L, 30L, true, 4970L, 5000L));
+        c.put("mob.damageFriendly.parse", () -> {
+            byte[] payload = new tools.data.output.PacketWriter().u32(5002L).u32(42L).u32(5001L).bytes();
+            tools.data.input.SeekableLittleEndianAccessor slea = new tools.data.input.GenericSeekableLittleEndianAccessor(
+                    new tools.data.input.ByteArrayByteStream(payload));
+            Object req = Reflect.call("net.server.channel.handlers.MobDamageMobFriendlyHandler", "parse",
+                    t(tools.data.input.SeekableLittleEndianAccessor.class), slea);
+            Class<?> reqType = req.getClass();
+            java.lang.reflect.Field f1 = reqType.getDeclaredField("attackerOid");
+            java.lang.reflect.Field f2 = reqType.getDeclaredField("characterId");
+            java.lang.reflect.Field f3 = reqType.getDeclaredField("targetOid");
+            f1.setAccessible(true);
+            f2.setAccessible(true);
+            f3.setAccessible(true);
+            return (f1.getLong(req) + "," + f2.getLong(req) + "," + f3.getLong(req) + "," + slea.available())
+                    .getBytes(StandardCharsets.UTF_8);
+        });
     }
 
     private static void social(Map<String, Callable<byte[]>> c) {

@@ -97,7 +97,8 @@ public final class MapleLifeFactory {
             long exp = Long.parseLong(MapleDataTool.getValueText(info, "exp", "0"));
             if (hp <= 0 || mp < 0 || exp < 0) throw new IOException("Invalid maxHP/maxMP/exp");
             return new MapleMonsterStats(id, MapleDataTool.getValueInt(info, "level", 0), hp, mp, exp, initialAction(id, root, info),
-                    MapleDataTool.getValueInt(info, "boss", 0) != 0, MapleDataTool.getValueText(info, "elemAttr", ""));
+                    MapleDataTool.getValueInt(info, "boss", 0) != 0, MapleDataTool.getValueText(info, "elemAttr", ""),
+                    MapleDataTool.getValueInt(info, "PADamage", 0), MapleDataTool.getValueInt(info, "damagedByMob", 0) > 0);
         } catch (IOException | NumberFormatException unavailable) {
             LOG.warning("Mob " + id + " not loaded: " + unavailable.getMessage());
             return new MapleMonsterStats(id, 0, 0, 0, 0, 4, false, "");

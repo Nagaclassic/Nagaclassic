@@ -250,6 +250,8 @@ public class MapleMap {
         default void statusApplied(MonsterSnapshot monster, client.status.MonsterStatusEffect effect) throws Exception { }
         /** Damage the monster took without a hit; damaged was called before. */
         default void dotDamaged(MonsterSnapshot monster, long amount) throws Exception { }
+        /** Mob-vs-mob friendly damage (0x03E8). */
+        default void mobDamagedByMob(MonsterSnapshot monster, long amount) throws Exception { }
         default void statusCancelled(MonsterSnapshot monster, client.status.MonsterStatusEffect effect) throws Exception { }
         default void expReward(MapleMonster.ExpReward reward) throws Exception { }
         /** A drop appears: falling from its source (kill) or already lying there (field entry). */
@@ -612,6 +614,46 @@ public class MapleMap {
                 scheduleDot(monster, characterId, partyId, skillId, token, damage, intervalMs, ticks - 1);
             }
         }, intervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    /** MOB_DAMAGE_MOB_FRIENDLY (0x0301): attacker controlled by characterId damages a damagedByMob target. */
+    public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid) {
+        return damageFriendlyMob(characterId, attackerOid, targetOid, System.currentTimeMillis());
+    }
+
+    public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid, long nowMs) {
+        synchronized (lifeLock) {
+            if (!members.containsKey(characterId) || attackerOid == targetOid) {
+                return false;
+            }
+            MapleMonster attacker = monsters.get(attackerOid);
+            MapleMonster target = monsters.get(targetOid);
+            if (attacker == null || target == null || attacker.getHp() <= 0 || target.getHp() <= 0) {
+                return false;
+            }
+            if (attacker.getController() != characterId) {
+                return false;
+            }
+            if (attacker.getStats().isDamagedByMob() || !target.getStats().isDamagedByMob()) {
+                return false;
+            }
+            if (!target.tryConsumeMobDamageCooldown(nowMs, 1500L)) {
+                return false;
+            }
+            // Source: MoopleDEV (MoopleEurope MobDamageMobFriendlyHandler)
+            long rawDamage = Math.max(1L, attacker.getStats().getPADamage());
+            long applied = target.damage(0, 0, rawDamage);
+            if (applied <= 0) {
+                return false;
+            }
+            MonsterSnapshot snapshot = new MonsterSnapshot(target);
+            broadcast(l -> l.mobDamagedByMob(snapshot, applied));
+            if (target.getHp() <= 0) {
+                monsters.remove(targetOid);
+                broadcast(l -> l.remove(snapshot, 0));
+            }
+            return true;
+        }
     }
 
     /** MOVE_LIFE: applies only the current controller's fully decoded movement context. */

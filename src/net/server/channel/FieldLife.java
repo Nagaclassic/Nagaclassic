@@ -59,6 +59,10 @@ public final class FieldLife {
                 deliver(entered, MobPackets.damageMonster(monster, amount), "mob_dot");
             }
 
+            @Override public void mobDamagedByMob(MonsterSnapshot monster, long amount) throws IOException {
+                deliver(entered, MobPackets.damageMonster(monster, amount), "mob_damage_mob");
+            }
+
             @Override public void statusCancelled(MonsterSnapshot monster, client.status.MonsterStatusEffect effect) throws IOException {
                 deliver(entered, MobPackets.cancelMonsterStatus(monster.objectId, effect.stati.keySet()), "mob_status_end");
             }

@@ -49,7 +49,7 @@ public final class MapleMonster implements MapleMapObject {
     private final long objectId;
     private final SpawnPoint spawn;
     private final MapleMonsterStats stats;
-    private long hp, controller, controllerEpoch;
+    private long hp, controller, controllerEpoch, nextMobDamageMs;
     private int x, y, foothold, direction;
     private MonsterMovement lastMovement;
     // Like MoopleDEV's AttackerEntry: party at hit time, or the individual solo attacker.
@@ -155,6 +155,15 @@ public final class MapleMonster implements MapleMapObject {
 
     public void removeListener(MonsterListener listener) {
         listeners.remove(listener);
+    }
+
+    /** Enforces the server-side per-target cooldown between mob-vs-mob hits. */
+    public boolean tryConsumeMobDamageCooldown(long nowMs, long cooldownMs) {
+        if (nowMs < nextMobDamageMs) {
+            return false;
+        }
+        nextMobDamageMs = nowMs + cooldownMs;
+        return true;
     }
 
     /** MoopleDEV damage: removes up to the remaining HP and returns what was applied. */

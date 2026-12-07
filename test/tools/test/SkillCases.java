@@ -72,7 +72,7 @@ final class SkillCases {
         c.put("mobstatus.apply.disorder", () -> status(4001000, client.status.MonsterStatus.DISORDER, 5));
         c.put("mobstatus.cancel.slow", () -> tools.packets.MobPackets.cancelMonsterStatus(0x400012L, java.util.EnumSet.of(client.status.MonsterStatus.SPEED)));
         c.put("mob.damageOverTime", () -> Reflect.bytes("tools.packets.MobPackets", "damageMonster",
-                Reflect.t(long.class, long.class, long.class, long.class), 0x400012L, 7L, 93L, 100L));
+                Reflect.t(long.class, long.class, boolean.class, long.class, long.class), 0x400012L, 7L, false, 93L, 100L));
         // MeowDB makeHealHP at both ends of its range (INT 50, LUK 4, MagicTotal 250, rate 100 %, 3 targets), and dot ticks of
         // Fire Arrow (MagicTotal 120, INT 30, 20 % over 3 s), Axe Mastery bleed (STR 60, DEX 30, AP 50, WATK 40, 40 % over 3 s) and immune element.
         c.put("skill.healAndDot", () -> {

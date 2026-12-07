@@ -7,15 +7,23 @@ package server.life;
  */
 public final class MapleMonsterStats {
 
-    public final int id, level, initialAction;
+    public final int id, level, initialAction, paDamage;
     public final long maxHp, maxMp, experience;
     /** Mob.wz info/boss; a boss takes no status (MoopleDEV applyStatus). */
     public final boolean boss;
+    /** Mob.wz info/damagedByMob; true allows mob-vs-mob friendly damage (0x0301 / 0x03E8). */
+    public final boolean damagedByMob;
     /** Mob.wz info/elemAttr: element letter and 1 immune, 2 strong, 3 weak (MoopleDEV ElementalEffectiveness). */
     public final String elemAttr;
 
     public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction, boolean boss, String elemAttr) {
+        this(id, level, maxHp, maxMp, experience, initialAction, boss, elemAttr, 0, false);
+    }
+
+    public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction,
+            boolean boss, String elemAttr, int paDamage, boolean damagedByMob) {
         this.boss = boss;
+        this.damagedByMob = damagedByMob;
         this.elemAttr = elemAttr;
         this.id = id;
         this.level = level;
@@ -23,10 +31,19 @@ public final class MapleMonsterStats {
         this.maxMp = maxMp;
         this.experience = experience;
         this.initialAction = initialAction;
+        this.paDamage = paDamage;
     }
 
     public boolean isBoss() {
         return boss;
+    }
+
+    public boolean isDamagedByMob() {
+        return damagedByMob;
+    }
+
+    public int getPADamage() {
+        return paDamage;
     }
 
     /** Whether the monster is immune to or strong against the element of a skill (Skill.wz elemAttr, lower case). */

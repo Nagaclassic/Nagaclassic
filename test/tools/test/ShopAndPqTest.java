@@ -391,6 +391,12 @@ public final class ShopAndPqTest {
                     + "  <imgdir name=\"info\"><int name=\"level\" value=\"30\"/><int name=\"maxHP\" value=\"5000\"/><int name=\"maxMP\" value=\"200\"/><int name=\"exp\" value=\"0\"/><int name=\"damagedByMob\" value=\"1\"/><int name=\"dropItemPeriod\" value=\"6\"/></imgdir>\n"
                     + "  <imgdir name=\"stand\"/>\n"
                     + "</imgdir>\n");
+            writeXml(mobDir.resolve("0800020.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0800020.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"11\"/><int name=\"maxHP\" value=\"218\"/><int name=\"maxMP\" value=\"0\"/><int name=\"PADamage\" value=\"30\"/><int name=\"exp\" value=\"36\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
+                    + "  <imgdir name=\"stand\"/>\n"
+                    + "</imgdir>\n");
 
             ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
             try {
@@ -465,12 +471,67 @@ public final class ShopAndPqTest {
                 checkEquals("defend", hpq.getProperty("stage"), "HenesysPQ transitions to defend on moon bunny summon");
                 MapleMonster liveBunny = map.findMonsterById(800019);
                 check(liveBunny != null && hpq.isMonsterAlive(liveBunny), "Moon Bunny spawned and alive during defend stage");
+                check(liveBunny.getStats().isDamagedByMob(), "Moon Bunny loads damagedByMob=1 from Mob.wz");
                 liveBunny.setPosition(new Point(-150, -420));
                 checkEquals(-150, hpq.getMonsterPosition(liveBunny).x, "HenesysPQ tracks live Moon Bunny X");
                 checkEquals(-420, hpq.getMonsterPosition(liveBunny).y, "HenesysPQ tracks live Moon Bunny Y");
-                liveBunny.damage(5000);
+
+                int[] mobFriendlyPackets = { 0 };
+                int[] mobPercentPackets = { 0 };
+                long[] lastMobDamageAmount = { 0L };
+                java.util.concurrent.CountDownLatch friendlyHitLatch = new java.util.concurrent.CountDownLatch(3);
+                map.enterLife(1L, new MapleMap.LifeListener() {
+                    @Override public void spawn(server.life.MonsterSnapshot m) { }
+                    @Override public void remove(server.life.MonsterSnapshot m, long k) { }
+                    @Override public void controller(server.life.MonsterSnapshot m, boolean owns) { }
+                    @Override public void damaged(server.life.MonsterSnapshot m, long amount) {
+                        mobPercentPackets[0]++;
+                    }
+                    @Override public void mobDamagedByMob(server.life.MonsterSnapshot m, long amount) {
+                        mobFriendlyPackets[0]++;
+                        lastMobDamageAmount[0] = amount;
+                        friendlyHitLatch.countDown();
+                    }
+                });
+                map.enterLife(2L, new MapleMap.LifeListener() {
+                    @Override public void spawn(server.life.MonsterSnapshot m) { }
+                    @Override public void remove(server.life.MonsterSnapshot m, long k) { }
+                    @Override public void controller(server.life.MonsterSnapshot m, boolean owns) { }
+                });
+                long pigOid = map.spawnTempMonster(800020, -180, -430);
+                MapleMonster pig = map.getMonsterObject(pigOid);
+                check(pig != null && !pig.getStats().isDamagedByMob(), "Ribbon Pig attacker has damagedByMob=false");
+                checkEquals(30, pig.getStats().getPADamage(), "Ribbon Pig loads PADamage=30 from Mob.wz");
+                long wrongController = pig.getController() == 1L ? 2L : 1L;
+                long rightController = pig.getController();
+                check(!map.damageFriendlyMob(wrongController, pigOid, liveBunny.getMapObjectId(), 10_000L),
+                        "Wrong controller rejected for MOB_DAMAGE_MOB_FRIENDLY");
+                checkEquals(5000L, liveBunny.getHp(), "Moon Bunny HP unchanged after wrong-controller hit");
+
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 10_000L),
+                        "Controller hit applies PADamage to Moon Bunny");
+                checkEquals(4970L, liveBunny.getHp(), "Moon Bunny HP reduced by attacker PADamage=30");
+                check(!map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_499L),
+                        "1500ms cooldown blocks second hit before 1500ms");
+                checkEquals(4970L, liveBunny.getHp(), "Moon Bunny HP unchanged during cooldown");
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_500L),
+                        "Next hit allowed once 1500ms elapsed");
+                checkEquals(4940L, liveBunny.getHp(), "Moon Bunny HP reduced by second PADamage=30 hit");
+
+                liveBunny.damage(4920L);
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 13_000L),
+                        "Lethal mob-vs-mob hit kills Moon Bunny");
                 check(!hpq.isMonsterAlive(liveBunny), "Moon Bunny is no longer alive after lethal hit");
                 worker.submit(() -> null).get(2, TimeUnit.SECONDS);
+                check(friendlyHitLatch.await(2, TimeUnit.SECONDS), "Mob-vs-mob 0x03E8 deliveries completed");
+                checkEquals(3, mobFriendlyPackets[0], "Mob-vs-mob hits broadcast 0x03E8 three times");
+                checkEquals(0, mobPercentPackets[0], "Mob-vs-mob hits never broadcast 0x03EE");
+                checkEquals(20L, lastMobDamageAmount[0], "Lethal 0x03E8 reports applied damage (20)");
+                checkEquals(0x0301, net.RecvOpcode.MOB_DAMAGE_MOB_FRIENDLY.getValue(),
+                        "MOB_DAMAGE_MOB_FRIENDLY opcode matches 0x0301");
+                check(net.PacketProcessor.getProcessor(0, 0).getHandler(0x0301)
+                        instanceof net.server.channel.handlers.MobDamageMobFriendlyHandler,
+                        "MobDamageMobFriendlyHandler registered on channel dispatcher");
                 check(hpq.isClosed(), "HenesysPQ closes via monsterKilled when Moon Bunny dies");
                 checkEquals(10001050L, warpedMap.get("Player1"), "Player1 warped back to 10001050 on Moon Bunny death");
                 checkEquals(10001050L, warpedMap.get("Player2"), "Player2 warped back to 10001050 on Moon Bunny death");

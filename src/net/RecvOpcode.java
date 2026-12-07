@@ -51,6 +51,7 @@ public enum RecvOpcode implements Opcode {
     MAGIC_ATTACK,
     TAKE_DAMAGE,
     MOVE_LIFE,
+    MOB_DAMAGE_MOB_FRIENDLY,
     BEAUTY_ALBUM,
     NPC_TALK,
     NPC_TALK_MORE,

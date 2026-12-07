@@ -6,6 +6,7 @@ public final class MonsterSnapshot {
 
     public final long objectId, hp, maxHp, maxMp, experience, controller;
     public final int template, x, y, foothold, direction, initialAction;
+    public final boolean damagedByMob;
     public final MonsterMovement lastMovement;
     public final java.util.List<client.status.MonsterStatusEffect> statuses;
     public final java.util.List<MapleMonster.AttackerEntry> attackers;
@@ -19,6 +20,7 @@ public final class MonsterSnapshot {
         objectId = monster.getMapObjectId();
         template = stats.id;
         initialAction = stats.initialAction;
+        damagedByMob = stats.damagedByMob;
         hp = monster.getHp();
         maxHp = stats.maxHp;
         maxMp = stats.maxMp;

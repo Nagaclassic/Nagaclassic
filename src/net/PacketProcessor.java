@@ -152,6 +152,7 @@ public final class PacketProcessor {
             registerHandler(RecvOpcode.TAKE_DAMAGE, new net.server.channel.handlers.TakeDamageHandler());
             registerHandler(RecvOpcode.MAGIC_ATTACK, new net.server.channel.handlers.MagicDamageHandler());
             registerHandler(RecvOpcode.MOVE_LIFE, new MoveLifeHandler());
+            registerHandler(RecvOpcode.MOB_DAMAGE_MOB_FRIENDLY, new net.server.channel.handlers.MobDamageMobFriendlyHandler());
             registerHandler(RecvOpcode.ITEM_MOVE, new ItemMoveHandler());
             registerHandler(RecvOpcode.USE_ITEM, new UseItemHandler());
             registerHandler(RecvOpcode.USE_RETURN_SCROLL, new net.server.channel.handlers.UseReturnScrollHandler());
