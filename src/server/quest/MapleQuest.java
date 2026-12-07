@@ -251,6 +251,9 @@ public final class MapleQuest {
     }
 
     private static boolean commit(client.MapleCharacter chr, long questId, int npc, boolean complete, boolean scriptAuthorized, int selection) throws Exception {
+        if (ClassicQuests.isProtectedQuestRecord(questId)) {
+            return false;
+        }
         net.server.channel.ClassicGameSession session = chr.getClient().getGameSession();
         synchronized (session) {
             if (session.isInCashShop() || !isNpcNearby(chr, questId, npc, complete)) {

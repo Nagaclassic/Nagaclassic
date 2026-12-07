@@ -31,8 +31,8 @@ function start() {
     }
     eim.removeAllPartyItems(RICE_CAKE);
     eim.givePartyExp(1600);
-    // Source: MeowDB (max 3 daily clears)
-    eim.recordPartyDailyClear(800019);
+    // Source: MeowDB (max 3 daily clears, stored in Quest-Info-Record 99001)
+    eim.recordPartyDailyClear(99001);
     eim.broadcastMessage("Mmm, delicious Rice Cakes! Everyone earned 1,600 EXP!");
     eim.warpParty(80003300, 1);
     eim.dispose();

@@ -3,6 +3,7 @@ package net.server.channel.handlers;
 
 
 import client.MapleClient;
+import client.autoban.AutobanManager;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,6 +11,7 @@ import net.AbstractMaplePacketHandler;
 import net.server.channel.ClassicGameSession;
 import scripting.npc.NPCScriptManager;
 import scripting.quest.QuestScriptManager;
+import server.quest.ClassicQuests;
 import server.quest.MapleQuest;
 import tools.data.input.SeekableLittleEndianAccessor;
 
@@ -33,6 +35,10 @@ public final class QuestActionHandler extends AbstractMaplePacketHandler {
     @Override
     public void handlePacket(SeekableLittleEndianAccessor slea, MapleClient c) {
         final ClassicGameSession s = c.getGameSession();
+        if (s == null) {
+            c.setPacketHandled(false);
+            return;
+        }
         run(c, () -> {
             synchronized (s) {
                 return questAction(s, c, slea);
@@ -41,34 +47,41 @@ public final class QuestActionHandler extends AbstractMaplePacketHandler {
     }
 
     private static boolean questAction(ClassicGameSession s, MapleClient c, SeekableLittleEndianAccessor slea) throws Exception {
-        if (slea.available() == 0) {
+        if (slea.available() < 5) {
             return false;
         }
         int action = slea.readByte() & 255;
+        if (action > 7) {
+            return false;
+        }
+        long questId = Integer.toUnsignedLong(slea.readInt());
+        if (ClassicQuests.isProtectedQuestRecord(questId)) {
+            AutobanManager.logSecurityViolation(c.getPlayer(), "PROTECTED_QUEST", Long.toString(questId), "action=" + action, "server_only");
+            return true;
+        }
         switch (action) {
             case 0:
-                return restoreLostItems(c, slea);
+                return restoreLostItems(c, questId, slea);
             case 1:
             case 2:
-                return nativeStage(s, c, slea, action == 2);
+                return nativeStage(s, c, questId, slea, action == 2);
             case 3:
-                return slea.available() == 4 && MapleQuest.forfeit(c.getPlayer(), Integer.toUnsignedLong(slea.readInt()));
+                return slea.available() == 0 && MapleQuest.forfeit(c.getPlayer(), questId);
             case 4:
             case 5:
             case 6:
-                return scriptedStage(s, c, slea, action);
+                return scriptedStage(s, c, questId, slea, action);
             case 7:
-                return slea.available() == 4;
+                return slea.available() == 0;
             default:
                 return false;
         }
     }
 
-    private static boolean restoreLostItems(MapleClient c, SeekableLittleEndianAccessor slea) throws Exception {
-        if (slea.available() < 8) {
+    private static boolean restoreLostItems(MapleClient c, long questId, SeekableLittleEndianAccessor slea) throws Exception {
+        if (slea.available() < 4) {
             return false;
         }
-        long questId = Integer.toUnsignedLong(slea.readInt());
         long count = Integer.toUnsignedLong(slea.readInt());
         if (slea.available() != count * 4) {
             return false;
@@ -80,11 +93,10 @@ public final class QuestActionHandler extends AbstractMaplePacketHandler {
         return MapleQuest.restoreLostItems(c.getPlayer(), questId, items);
     }
 
-    private static boolean nativeStage(ClassicGameSession s, MapleClient c, SeekableLittleEndianAccessor slea, boolean complete) throws Exception {
-        if (slea.available() != 12 && slea.available() != 16) {
-            throw new IOException("Unexpected quest action " + (complete ? 2 : 1) + " length " + slea.available());
+    private static boolean nativeStage(ClassicGameSession s, MapleClient c, long questId, SeekableLittleEndianAccessor slea, boolean complete) throws Exception {
+        if (slea.available() != 8 && slea.available() != 12) {
+            throw new IOException("Unexpected quest action " + (complete ? 2 : 1) + " length " + (slea.available() + 4));
         }
-        long questId = Integer.toUnsignedLong(slea.readInt());
         int npc = slea.readInt();
         if (slea.available() == 8) {
             slea.readPos();
@@ -94,11 +106,10 @@ public final class QuestActionHandler extends AbstractMaplePacketHandler {
         return MapleQuest.confirm(c.getPlayer(), questId, npc, complete, false, complete ? selection : -1);
     }
 
-    private static boolean scriptedStage(ClassicGameSession s, MapleClient c, SeekableLittleEndianAccessor slea, int action) throws Exception {
-        if (slea.available() != 12) {
+    private static boolean scriptedStage(ClassicGameSession s, MapleClient c, long questId, SeekableLittleEndianAccessor slea, int action) throws Exception {
+        if (slea.available() != 8) {
             return false;
         }
-        long questId = Integer.toUnsignedLong(slea.readInt());
         int npc = slea.readInt();
         MapleQuest quest = MapleQuest.getInstance(questId);
         // The client also sends these requests by itself, e.g. at login: they must not replace an open dialogue.

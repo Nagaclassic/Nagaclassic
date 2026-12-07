@@ -129,6 +129,11 @@ public final class EventScriptManager {
                 public void sendMessage(int type, String message) throws Exception {
                     session.sendSocial(tools.packets.StatPackets.chatMessage(type, message), "event_notice");
                 }
+
+                @Override
+                public void updateQuestInfo(long questId, String data) throws Exception {
+                    session.getPlayer().announce(server.quest.ClassicQuests.questInfoPacket(questId, data), "local_quest_info");
+                }
             });
         }
         EventInstanceManager instance = new EventInstanceManager(kind, name, members, channel, WORKER, closed -> {

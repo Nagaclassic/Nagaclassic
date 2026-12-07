@@ -67,6 +67,8 @@ public final class EventInstanceManager {
         void removeAll(int itemId) throws Exception;
 
         void sendMessage(int type, String message) throws Exception;
+
+        default void updateQuestInfo(long questId, String data) throws Exception { }
     }
 
     private static final Logger LOG = Logger.getLogger(EventInstanceManager.class.getName());
@@ -309,7 +311,8 @@ public final class EventInstanceManager {
             long nowMs = System.currentTimeMillis();
             for (Member member : snapshot()) {
                 if (member.available()) {
-                    server.quest.ClassicQuests.incrementDailyCount(member.id(), recordId, nowMs);
+                    int next = server.quest.ClassicQuests.incrementDailyCount(member.id(), recordId, nowMs);
+                    member.updateQuestInfo(recordId, server.quest.ClassicQuests.customData(nowMs, next));
                 }
             }
             return null;

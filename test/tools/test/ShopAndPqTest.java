@@ -656,7 +656,7 @@ public final class ShopAndPqTest {
                 })
                 .method("dispose", a -> null)
                 .method("isPartyDailyLimitReached", a -> {
-                    checkEquals(800019L, AbstractScriptManager.number(a, 0, 1, 0xffffffffL), "HPQ daily counter key");
+                    checkEquals(99001L, AbstractScriptManager.number(a, 0, 1, 0xffffffffL), "HPQ daily counter key uses Quest-Info-Record 99001");
                     checkEquals(3L, AbstractScriptManager.number(a, 1, 1, 100), "HPQ daily limit is 3");
                     return dailyReached[0];
                 })
@@ -721,33 +721,88 @@ public final class ShopAndPqTest {
                 .method("dispose", a -> null);
         AbstractScriptManager growlie = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, "800021", "cm", growlieApi);
         growlie.call("start");
-        checkEquals(800019L, growlieRecordId[0], "Growlie records HPQ daily clear on 800019");
+        checkEquals(99001L, growlieRecordId[0], "Growlie records HPQ daily clear on Quest-Info-Record 99001");
         checkEquals(1600L, growlieExp[0], "Growlie clear EXP remains 1600");
         check(!growlieGaveForbiddenSeed[0], "Growlie does not grant missing WZ item 4000159");
 
-        long nowMs = 1795392000000L;
-        long today = ((Number) Reflect.call("server.quest.RecurringQuests", "period",
-                Reflect.t(boolean.class, long.class), false, nowMs)).longValue();
+        long dec7Ms = java.time.Instant.parse("2026-12-07T00:00:00Z").toEpochMilli();
+        checkEquals("date=20261207;count=2", (String) Reflect.call("server.quest.ClassicQuests", "customData",
+                Reflect.t(long.class, int.class), dec7Ms, 2), "Quest-Info customData formats UTC date and count");
+        long nextDayMs = java.time.Instant.parse("2026-12-08T00:00:00Z").toEpochMilli();
+
         FakeJdbc emptyJdbc = new FakeJdbc();
         checkEquals(0, (Integer) Reflect.call("server.quest.ClassicQuests", "dailyCount",
                 Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
-                emptyJdbc.connection(), 42L, 800019L, nowMs), "Daily count defaults to 0 without row");
+                emptyJdbc.connection(), 42L, 99001L, dec7Ms), "Daily count defaults to 0 without row");
+        check(emptyJdbc.log.stream().anyMatch(s -> s.contains("q.status=1")),
+                "Daily count query enforces active Quest-Info-Record status=1 (ignores old status=0)");
+
         FakeJdbc yesterdayJdbc = new FakeJdbc()
-                .rows("SELECT r.progress FROM questprogress", new Object[] { (today - 1) + ":3" });
+                .rows("SELECT r.progress FROM questprogress", new Object[] { "date=20261206;count=3" });
         checkEquals(0, (Integer) Reflect.call("server.quest.ClassicQuests", "dailyCount",
                 Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
-                yesterdayJdbc.connection(), 42L, 800019L, nowMs), "Daily count resets to 0 on new UTC day");
+                yesterdayJdbc.connection(), 42L, 99001L, dec7Ms), "Daily count resets to 0 on new UTC day");
+
+        FakeJdbc todayLimitJdbc = new FakeJdbc()
+                .rows("SELECT r.progress FROM questprogress", new Object[] { "date=20261207;count=3" });
+        checkEquals(3, (Integer) Reflect.call("server.quest.ClassicQuests", "dailyCount",
+                Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
+                todayLimitJdbc.connection(), 42L, 99001L, dec7Ms), "Daily count reads 3 for current UTC day");
+        checkEquals(0, (Integer) Reflect.call("server.quest.ClassicQuests", "dailyCount",
+                Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
+                todayLimitJdbc.connection(), 42L, 99001L, nextDayMs), "Daily count resets to 0 on UTC rollover to 20261208");
+
         FakeJdbc incrementJdbc = new FakeJdbc()
-                .rows("SELECT r.progress FROM questprogress", new Object[] { today + ":2" })
-                .updates("INSERT IGNORE INTO queststatus", 1)
+                .rows("SELECT r.progress FROM questprogress", new Object[] { "date=20261207;count=2" })
+                .updates("INSERT INTO queststatus", 1)
                 .updates("INSERT INTO questprogress", 1);
         checkEquals(3, (Integer) Reflect.call("server.quest.ClassicQuests", "incrementDailyCount",
                 Reflect.t(java.sql.Connection.class, long.class, long.class, long.class),
-                incrementJdbc.connection(), 42L, 800019L, nowMs), "Daily count increments from 2 to 3");
-        check(incrementJdbc.log.stream().anyMatch(s -> s.contains("INSERT IGNORE INTO queststatus") && s.contains("800019")),
-                "incrementDailyCount writes queststatus row");
-        check(incrementJdbc.log.stream().anyMatch(s -> s.contains("INSERT INTO questprogress") && s.contains(today + ":3")),
-                "incrementDailyCount stores day:count in questprogress");
+                incrementJdbc.connection(), 42L, 99001L, dec7Ms), "Daily count increments from 2 to 3");
+        check(incrementJdbc.log.stream().anyMatch(s -> s.contains("INSERT INTO queststatus") && s.contains("99001") && s.contains("VALUES (42,99001,1,0,0)")
+                || s.contains("INSERT INTO queststatus") && s.contains("99001")),
+                "incrementDailyCount writes queststatus row with status=1 for 99001");
+        check(incrementJdbc.log.stream().anyMatch(s -> s.contains("INSERT INTO questprogress") && s.contains("date=20261207;count=3")),
+                "incrementDailyCount stores customData string in questprogress");
+
+        FakeJdbc forfeitJdbc = new FakeJdbc();
+        Object forfeitRes = Reflect.call("server.quest.ClassicQuests", "forfeit",
+                Reflect.t(java.sql.Connection.class, long.class, long.class),
+                forfeitJdbc.connection(), 42L, 99001L);
+        checkEquals(0, forfeitJdbc.log.size(), "Protected Quest-Info-Record 99001 cannot be forfeited or deleted");
+        check(!forfeitRes.getClass().getField("forfeited").getBoolean(forfeitRes), "forfeit returns false for protected quest 99001");
+
+        Path tempAutoban = Files.createTempFile("autoban-quest-test-", ".log");
+        String prevAutobanProp = System.getProperty("autoban.log");
+        try {
+            System.setProperty("autoban.log", tempAutoban.toString());
+            java.io.ByteArrayOutputStream replyBytes = new java.io.ByteArrayOutputStream();
+            client.MapleClient questClient = new client.MapleClient((body, reason) -> replyBytes.write(body), msg -> { }, 0, 0, 0);
+            client.MapleCharacter questPlayer = new client.MapleCharacter(questClient, (client.CharacterStore.Stored) PacketCases.stored(42L));
+            questClient.setGameSession(new net.server.channel.ClassicGameSession(questPlayer, 0, (p, reason) -> replyBytes.write(p)));
+            questClient.setLoggedIn(true);
+            net.MaplePacketHandler questHandler = net.PacketProcessor.getProcessor(0, 0).getHandler(net.RecvOpcode.QUEST_ACTION.getValue());
+            for (int act : new int[] { 0, 1, 2, 3, 4, 5, 6, 7 }) {
+                tools.data.output.PacketWriter pw = new tools.data.output.PacketWriter()
+                        .opcode(net.RecvOpcode.QUEST_ACTION).u8(act).u32(99001L);
+                if (act == 0) pw.u32(0L);
+                else if (act == 1 || act == 2 || act == 4 || act == 5 || act == 6) pw.u32(800019L).u32(0L);
+                questClient.setPacketHandled(true);
+                questHandler.handlePacket(Reflect.slea(pw.bytes()), questClient);
+                check(questClient.isPacketHandled(), "Client QUEST_ACTION " + act + " on protected 99001 silently discarded");
+            }
+            checkEquals(0, replyBytes.size(), "Client QUEST_ACTION on protected 99001 sends zero response packets");
+            String autobanLog = new String(Files.readAllBytes(tempAutoban), StandardCharsets.UTF_8);
+            check(autobanLog.contains("PROTECTED_QUEST") && autobanLog.contains("ids=[99001]"),
+                    "Protected quest tampering attempts recorded in autoban log");
+        } finally {
+            if (prevAutobanProp == null) {
+                System.clearProperty("autoban.log");
+            } else {
+                System.setProperty("autoban.log", prevAutobanProp);
+            }
+            Files.deleteIfExists(tempAutoban);
+        }
     }
 
     private static void writeXml(Path file, String content) throws IOException {

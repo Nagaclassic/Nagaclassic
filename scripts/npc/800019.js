@@ -51,7 +51,7 @@ function action(mode, type, selection) {
             cm.dispose();
             return;
         }
-        if (cm.isPartyDailyLimitReached(800019, 3)) {
+        if (cm.isPartyDailyLimitReached(99001, 3)) {
             cm.sendOk("A party member has already cleared Moon Bunny's Rice Cake 3 times today.");
             cm.dispose();
             return;

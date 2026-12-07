@@ -164,6 +164,26 @@ public final class AutobanManager {
         return "banned";
     }
 
+    /** Logs a rejected client packet tampering attempt directly to the autoban log without banning. */
+    public static void logSecurityViolation(MapleCharacter chr, String rule, String ids, String observed, String limits) {
+        if (chr == null) {
+            record("rule=" + rule + " version=" + AutobanFactory.RULE_VERSION + " time=" + Instant.now()
+                    + " ids=[" + ids + "] observed=[" + observed + "] limits=[" + limits
+                    + "] action=rejected mode=reject points=direct decision=logged");
+            return;
+        }
+        String head = "rule=" + rule + " version=" + AutobanFactory.RULE_VERSION
+                + " account=" + chr.getAccountID()
+                + " character=" + chr.getId()
+                + " name=" + chr.getName()
+                + " map=" + chr.getMapId()
+                + " channel=" + (chr.getClient() == null ? -1 : chr.getClient().getChannel())
+                + " time=" + Instant.now()
+                + " ids=[" + ids + "] observed=[" + observed + "] limits=[" + limits
+                + "] action=rejected mode=reject points=direct decision=logged";
+        record(head);
+    }
+
     /** Appends one line to the autoban log; a write failure is logged as SEVERE, never ignored. */
     static void record(String line) {
         LOG.warning("Autoban " + line);

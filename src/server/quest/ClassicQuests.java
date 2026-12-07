@@ -11,6 +11,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -162,6 +165,9 @@ public final class ClassicQuests {
      * Start items marked resignRemove are taken back, as far as the character still has them.
      */
     public static Forfeit forfeit(Connection connection, long characterId, long questId) throws IOException, SQLException {
+        if (isProtectedQuestRecord(questId)) {
+            return new Forfeit(false, false, new Restored());
+        }
         boolean apple = false;
         if (questId == ClassicRoger.QUEST) {
             ClassicRoger.lockCharacter(connection, characterId);
@@ -527,60 +533,90 @@ public final class ClassicQuests {
         }
     }
 
-    /** Daily counter stored in queststatus(status=0) + questprogress(progressid=0) as UTC day:count. */
-    public static int dailyCount(long characterId, long recordId, long nowMs) throws Exception {
+    /** Protected Quest-Info-Record (customData) ID for HPQ daily clears; absent from Quest.wz. */
+    public static final long HPQ_DAILY_QUEST_ID = 99001L;
+
+    /** Server-only Quest-Info-Record IDs that clients must never create, start, complete, forfeit, or overwrite. */
+    public static boolean isProtectedQuestRecord(long questId) {
+        return questId == HPQ_DAILY_QUEST_ID;
+    }
+
+    /** Formats UTC calendar date + count as Nexon/MoopleDEV customData, e.g. "date=20261207;count=2". */
+    public static String customData(long nowMs, int count) {
+        return "date=" + utcDate(nowMs) + ";count=" + Math.max(0, count);
+    }
+
+    private static String utcDate(long nowMs) {
+        return Instant.ofEpochMilli(nowMs).atOffset(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    public static byte[] questInfoPacket(long questId, String customData) {
+        return new Progress(questId, -1, 0, customData == null ? "" : customData).packet();
+    }
+
+    /** Daily counter stored as customData in active Quest-Info-Record (status=1, progressid=0). */
+    public static int dailyCount(long characterId, long questId, long nowMs) throws Exception {
         try (Connection connection = DatabaseConnection.getConnection()) {
-            return dailyCount(connection, characterId, recordId, nowMs);
+            return dailyCount(connection, characterId, questId, nowMs);
         }
     }
 
-    static int dailyCount(Connection connection, long characterId, long recordId, long nowMs) throws SQLException {
-        long day = RecurringQuests.period(false, nowMs);
+    static int dailyCount(Connection connection, long characterId, long questId, long nowMs) throws SQLException {
+        String today = utcDate(nowMs);
         try (PreparedStatement query = connection.prepareStatement("SELECT r.progress FROM questprogress r JOIN queststatus q ON q.queststatusid=r.queststatusid"
-                + " WHERE q.characterid=? AND q.quest=? AND r.progressid=" + SCRIPT_PROGRESS)) {
+                + " WHERE q.characterid=? AND q.quest=? AND q.status=1 AND r.progressid=" + SCRIPT_PROGRESS)) {
             query.setLong(1, characterId);
-            query.setLong(2, recordId);
+            query.setLong(2, questId);
             try (ResultSet row = query.executeQuery()) {
                 if (!row.next()) {
                     return 0;
                 }
-                String raw = row.getString(1);
-                int sep = raw == null ? -1 : raw.indexOf(':');
-                if (sep <= 0 || sep + 1 >= raw.length()) {
-                    return 0;
-                }
+                return parseDailyCount(row.getString(1), today);
+            }
+        }
+    }
+
+    private static int parseDailyCount(String raw, String today) {
+        if (raw == null || raw.isEmpty()) {
+            return 0;
+        }
+        String storedDate = null;
+        int count = 0;
+        for (String part : raw.split(";")) {
+            if (part.startsWith("date=")) {
+                storedDate = part.substring("date=".length());
+            } else if (part.startsWith("count=")) {
                 try {
-                    long storedDay = Long.parseLong(raw.substring(0, sep));
-                    int count = Integer.parseInt(raw.substring(sep + 1));
-                    return storedDay == day && count > 0 ? count : 0;
+                    count = Integer.parseInt(part.substring("count=".length()));
                 } catch (NumberFormatException ignored) {
                     return 0;
                 }
             }
         }
+        return today.equals(storedDate) && count > 0 ? count : 0;
     }
 
-    /** Increments today's daily counter in queststatus(status=0) + questprogress(progressid=0) and returns the new count. */
-    public static int incrementDailyCount(long characterId, long recordId, long nowMs) throws Exception {
+    /** Increments today's daily Quest-Info-Record counter (status=1, progressid=0) and returns the new count. */
+    public static int incrementDailyCount(long characterId, long questId, long nowMs) throws Exception {
         try (Connection connection = DatabaseConnection.getConnection()) {
-            return incrementDailyCount(connection, characterId, recordId, nowMs);
+            return incrementDailyCount(connection, characterId, questId, nowMs);
         }
     }
 
-    static int incrementDailyCount(Connection connection, long characterId, long recordId, long nowMs) throws SQLException {
-        long day = RecurringQuests.period(false, nowMs);
-        int next = dailyCount(connection, characterId, recordId, nowMs) + 1;
+    static int incrementDailyCount(Connection connection, long characterId, long questId, long nowMs) throws SQLException {
+        int next = dailyCount(connection, characterId, questId, nowMs) + 1;
+        String value = customData(nowMs, next);
         try (PreparedStatement ensureStatus = connection.prepareStatement(
-                "INSERT IGNORE INTO queststatus(characterid,quest,status,`time`,forfeited) VALUES (?,?,0,0,0)")) {
+                "INSERT INTO queststatus(characterid,quest,status,`time`,forfeited) VALUES (?,?,1,0,0) ON DUPLICATE KEY UPDATE status=1")) {
             ensureStatus.setLong(1, characterId);
-            ensureStatus.setLong(2, recordId);
+            ensureStatus.setLong(2, questId);
             ensureStatus.executeUpdate();
         }
         try (PreparedStatement update = connection.prepareStatement("INSERT INTO questprogress(queststatusid,progressid,progress)"
                 + " SELECT queststatusid," + SCRIPT_PROGRESS + ",? FROM queststatus WHERE characterid=? AND quest=? ON DUPLICATE KEY UPDATE progress=VALUES(progress)")) {
-            update.setString(1, day + ":" + next);
+            update.setString(1, value);
             update.setLong(2, characterId);
-            update.setLong(3, recordId);
+            update.setLong(3, questId);
             update.executeUpdate();
         }
         return next;
@@ -644,7 +680,22 @@ public final class ClassicQuests {
         long questId = row.getLong(1);
         long completedMs = row.getLong(2);
         boolean completed = !row.wasNull();
-        return new Progress(questId, completed ? completedMs : -1, experience, completed ? "" : monsterData(row.getStatement().getConnection(), row.getLong(3), questId));
+        String data = "";
+        if (!completed) {
+            Connection connection = row.getStatement().getConnection();
+            long statusId = row.getLong(3);
+            data = isProtectedQuestRecord(questId) ? scriptProgressByStatus(connection, statusId) : monsterData(connection, statusId, questId);
+        }
+        return new Progress(questId, completed ? completedMs : -1, experience, data);
+    }
+
+    private static String scriptProgressByStatus(Connection connection, long statusId) throws SQLException {
+        try (PreparedStatement query = connection.prepareStatement("SELECT progress FROM questprogress WHERE queststatusid=? AND progressid=" + SCRIPT_PROGRESS)) {
+            query.setLong(1, statusId);
+            try (ResultSet row = query.executeQuery()) {
+                return row.next() ? row.getString(1) : "";
+            }
+        }
     }
 
     /** Counts only monsters explicitly required by active WZ quests. Caller owns the transaction. */
