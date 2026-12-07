@@ -60,6 +60,9 @@
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
             <sysproperty key="server.properties" value="config/server.properties.example"/>
         </java>
+        <java classname="tools.test.RuntimeOptimizationTest" fork="true" failonerror="true" dir="${basedir}">
+            <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
+        </java>
     </target>
 
     <target name="clean" description="Remove generated build and distribution files">
