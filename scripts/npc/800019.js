@@ -1,5 +1,6 @@
 // Credits: NagasakiGG
 // Tory - Henesys Party Quest (Moon Bunny's Rice Cake) entry & Primrose Seed reward exchange
+var MAX_LEVEL = 100; // constants.ExpTable.MAX_LEVEL
 var status = 0;
 var REWARD_SEED = 4000159;
 var PRIZES = [
@@ -32,7 +33,7 @@ function action(mode, type, selection) {
     status++;
     if (status === 1) {
         if (selection === 0) {
-            var check = cm.checkParty(2, 6, 10, 200);
+            var check = cm.checkParty(2, 6, 10, MAX_LEVEL);
             if (check === "NO_PARTY") {
                 cm.sendOk("You need a party of 2 to 6 players at Level 10 or higher to enter Primrose Hill.");
                 cm.dispose();

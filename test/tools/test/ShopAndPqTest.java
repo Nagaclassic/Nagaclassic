@@ -442,7 +442,8 @@ public final class ShopAndPqTest {
                     AbstractScriptManager.number(a, 0, 1, 6);
                     AbstractScriptManager.number(a, 1, 1, 6);
                     AbstractScriptManager.number(a, 2, 1, 200);
-                    AbstractScriptManager.number(a, 3, 1, 200);
+                    long maxLevel = AbstractScriptManager.number(a, 3, 1, 200);
+                    checkEquals(constants.ExpTable.MAX_LEVEL, maxLevel, "HPQ entry max level matches ExpTable.MAX_LEVEL");
                     hpqChecked[0] = true;
                     return "NO_PARTY";
                 });
