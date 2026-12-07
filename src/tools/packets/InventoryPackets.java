@@ -25,7 +25,7 @@ public final class InventoryPackets {
 
     /**
      * Typed bundle item (type 2) for USE, SETUP and ETC: 358C40 -> 35D430 -> vtable+358, proven for
-     * 2010000, 2010002, 2070000, 3010000, 4000000 and 4031000 (analysis/items-drops-native-proof.md).
+     * 2010000, 2010002, 2070000, 3010000, 4000000 and 4031000.
      * The expiry is the permanent FILETIME that the client's consumable check accepts.
      */
     public static void writeBundle(PacketWriter writer, int itemId, int quantity) {

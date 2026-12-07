@@ -7,7 +7,7 @@ import tools.data.output.PacketWriter;
 
 /**
  * Drop pool packets (field dispatch 18B3684 -> 1833060). Layouts are proven against the original decoders
- * 1834450 and 183ED10; see analysis/items-drops-native-proof.md for every field.
+ * 1834450 and 183ED10.
  */
 public final class DropPackets {
 
@@ -46,7 +46,7 @@ public final class DropPackets {
             // The 18.11 decoder 17A6E30 reads a tail after these fields (17B142A..17B15C0): a 1-byte buffer
             // (+234; 2 adds a u8-counted u32 list), two u32, a flag (+265) and a flag (+241; set adds a u32,
             // a u8 and a u8-counted u32 list). Zero here; emulated with consumed == length for all four
-            // golden drop packets (analysis/opcodes-client-20261118.md).
+            // golden drop packets.
             w.u8(0).u32(0).u32(0).u8(0).u8(0);
         }
         return w.bytes();

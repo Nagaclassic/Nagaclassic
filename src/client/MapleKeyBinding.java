@@ -23,7 +23,7 @@ package client;
 
 /**
  * One function key: the type (1 skill, 2 item, 4 menu, 5 basic action, 6 emotion; 0 empty) and its action.
- * NagaClassic: the client keeps four key presets of {@link #KEY_COUNT} keys each (analysis/keymap/README.md).
+ * NagaClassic: the client keeps four key presets of {@link #KEY_COUNT} keys each.
  */
 public class MapleKeyBinding {
 

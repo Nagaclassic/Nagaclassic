@@ -10,7 +10,7 @@ import tools.packets.StoragePackets;
 
 /**
  * Requests of the open storage window (MoopleDEV StorageHandler): u8 mode, then per mode the fields below
- * (18.11 writers 2153000, 21535E0, 2153D50, 2153DD0, 214A360; analysis/storage/README.md).
+ * (18.11 writers 2153000, 21535E0, 2153D50, 2153DD0, 214A360).
  */
 public final class StorageHandler extends AbstractMaplePacketHandler {
 

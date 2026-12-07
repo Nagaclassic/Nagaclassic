@@ -8,7 +8,7 @@ import net.SendOpcode;
 import tools.data.output.PacketWriter;
 
 /**
- * Function key packets (MoopleDEV MaplePacketCreator.getKeymap); layout in analysis/keymap/README.md.
+ * Function key packets (MoopleDEV MaplePacketCreator.getKeymap).
  */
 public final class KeymapPackets {
 

@@ -11,7 +11,7 @@ import tools.data.output.PacketWriter;
 
 /**
  * Storage window (MoopleDEV getStorage, storeStorage, takeOutStorage, mesoStorage, getStorageError). S2C STORAGE is
- * read by 2154C10: u8 result, then for an open or changed storage the body 214BD50 (analysis/storage/README.md).
+ * read by 2154C10: u8 result, then for an open or changed storage the body 214BD50.
  */
 public final class StoragePackets {
 

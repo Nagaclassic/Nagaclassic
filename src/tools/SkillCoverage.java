@@ -13,8 +13,8 @@ import java.util.TreeMap;
 import server.MapleStatEffect;
 
 /**
- * Writes the skill coverage matrix (docs/skills-coverage.md) from the skill catalog of an export:
- * java -cp dist/nagaclassic.jar tools.SkillCoverage &lt;wzpath&gt; &lt;output.md&gt;
+ * Writes the skill coverage matrix from the skill catalog of an export:
+ * java -cp dist/nagaclassic.jar tools.SkillCoverage &lt;wzpath&gt; &lt;output file&gt;
  * Reads the export only. Inventory, values and mechanics come from the catalog; the status column states
  * what the server implements for that mechanic and what is still open. Run it again for every new export.
  */
@@ -25,7 +25,7 @@ public final class SkillCoverage {
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2) {
-            System.err.println("Usage: SkillCoverage <wzpath> <output.md>");
+            System.err.println("Usage: SkillCoverage <wzpath> <output file>");
             System.exit(2);
         }
         System.setProperty("wzpath", Paths.get(args[0]).toAbsolutePath().toString());

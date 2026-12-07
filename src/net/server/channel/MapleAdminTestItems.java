@@ -18,7 +18,7 @@ import tools.packets.StatPackets;
 
 /**
  * Test item sets of the Maple Administrator (NPC 900001, The Manager's Room 900000000) for the open client
- * tests in MSCW_TEST_LIST.md, like MoopleEurope's "Get test items" menu. GM only (MapleAdminActions).
+ * tests, like MoopleEurope's "Get test items" menu. GM only (MapleAdminActions).
  */
 public final class MapleAdminTestItems {
 

@@ -20,8 +20,7 @@ import provider.wz.MapleDataType;
  * Skill levels (loadSkillEffect, called only by SkillFactory while it builds the catalog):
  * - Values of skill/&lt;id&gt;/common apply to every level; a key of level/&lt;n&gt; overrides the same key of
  *   common. In the active export only 4211005 x/y exist in both places (common 300/450, levels 304..).
- *   The client's own precedence is not proven (its loader reads the names through the string pool);
- *   docs/skills-coverage.md lists this as open.
+ *   The client's own precedence is not proven (its loader reads the names through the string pool).
  * - A skill without a level node but with common/maxLevel has levels 1..maxLevel with the common values.
  * - Numeric strings ("6") are numbers. A missing key stays missing: getValue returns null, has() false.
  *   Explicit 0 is a value.

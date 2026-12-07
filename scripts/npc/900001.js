@@ -10,11 +10,11 @@ function start() {
     cm.sendSimple(cm.getNpcName() + "\r\n#b#L0#Set level#l\r\n#L1#Level up once#l\r\n"
         + "#L2#Set job#l\r\n#L4#Grant local NX#l\r\n"
         + "#L5#Show character state#l\r\n#L6#Reset EXP#l\r\n#L7#Go to starting map#l\r\n#L8#GM commands#l\r\n"
-        + "#L9#Get test items (MSCW_TEST_LIST.md)#l\r\n#L10#Get 1,000,000 meso#l\r\n#L11#Set crafting level (all professions)#l\r\n"
+        + "#L9#Get test items#l\r\n#L10#Get 1,000,000 meso#l\r\n#L11#Set crafting level (all professions)#l\r\n"
         + "#L12#Warp to a test map#l\r\n#L13#Reload Monsterdrops#l\r\n#L14#GM Maps#l#k");
 }
 
-// Test maps of MSCW_TEST_LIST.md: map ID and name.
+// Test maps: map ID and name.
 var testMaps = [[10004000, "Perion (Silas Irons, crafting table)"], [10001007, "Henesys Town Hall (town clerk)"],
     [10001000, "Henesys"], [900000000, "The Manager's Room"]];
 

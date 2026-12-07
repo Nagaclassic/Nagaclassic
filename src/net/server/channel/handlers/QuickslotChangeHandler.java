@@ -9,7 +9,7 @@ import tools.data.input.SeekableLittleEndianAccessor;
 
 /**
  * NagaClassic: senders 18.11 1A01A10 and 1A021B0 (06.11 1A91E09, 1A92140) send all 32 quick slot keys as u32
- * when they differ from the last saved state (analysis/keymap/README.md).
+ * when they differ from the last saved state.
  */
 public final class QuickslotChangeHandler extends AbstractMaplePacketHandler {
 

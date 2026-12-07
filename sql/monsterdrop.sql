@@ -3,7 +3,7 @@
 -- Base drop rates: Cosmic v83 (https://github.com/P0nk/Cosmic), AGPL-3.0, 152-drop-data.sql, converted by tools/drops/convert_drops.py:
 -- monsters and items matched by English name against the Classic WZ, quest drops from Classic Quest.wz. itemid 0 rows are meso drops.
 -- Merged with the list "MapleStory Classic World v2.0.0 - partial drop database" of 2026-12-04 (341 rows, most rates are estimates).
--- See analysis/drops/README.md. This file is maintained by hand; convert_drops.py does not reproduce it.
+-- This file is maintained by hand; convert_drops.py does not reproduce it.
 START TRANSACTION;
 DELETE FROM drop_data;
 INSERT INTO drop_data (dropperid,itemid,minimum_quantity,maximum_quantity,questid,chance) VALUES

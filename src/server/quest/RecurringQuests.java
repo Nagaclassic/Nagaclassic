@@ -19,7 +19,7 @@ import provider.MapleDataTool;
 
 /**
  * Daily and weekly quests: Check {@code weeklyRepeat}/{@code dayByDay} and the groups of
- * Quest.wz/RecurringQuestGroup.img, with the client's rules (docs/crafting-plan.md, "Weekly master quest"):
+ * Quest.wz/RecurringQuestGroup.img, with the client's rules:
  * <ul>
  * <li>A period starts at 00:00 UTC (daily) or Monday 00:00 UTC (weekly). Its value is the day number since
  * 1601-01-01 (FILETIME / one day, 973830) of that start (795A30). A completed repeatable quest can start

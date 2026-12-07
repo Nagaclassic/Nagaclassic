@@ -9,7 +9,7 @@ import java.util.concurrent.Callable;
 import server.MapleStorage;
 import tools.packets.StoragePackets;
 
-/** Storage window packets and the meso limits; the layouts are proven in analysis/storage/README.md. */
+/** Storage window packets and the meso limits. */
 final class StorageCases {
 
     private StorageCases() {

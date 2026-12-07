@@ -39,7 +39,7 @@ final class SocialCases {
                 tools.packets.SocialPackets.partyPacket(0x0d).u8(1), 7,
                 Arrays.asList(new tools.Pair<>((client.CharacterStore.Stored) PacketCases.stored(42L), 0), new tools.Pair<>((client.CharacterStore.Stored) PacketCases.stored(62L), 3)),
                 42L, "Hunting", 1, 0));
-        // Mini rooms (docs/miniroom-native-proof.md): trading room with two users, invite, chat, exit, trade meso.
+        // Mini rooms: trading room with two users, invite, chat, exit, trade meso.
         c.put("miniroom.enterResult.trade", () -> tools.packets.MiniRoomPackets.enterResult(1, 2, 1,
                 Arrays.asList((client.CharacterStore.Stored) PacketCases.stored(42L), (client.CharacterStore.Stored) PacketCases.stored(62L))));
         c.put("miniroom.visitor", () -> tools.packets.MiniRoomPackets.visitor(1, (client.CharacterStore.Stored) PacketCases.stored(62L)));

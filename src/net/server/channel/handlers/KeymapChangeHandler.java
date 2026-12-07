@@ -33,7 +33,7 @@ import tools.data.input.SeekableLittleEndianAccessor;
 
 /**
  * NagaClassic: writer 18.11 1A0DF70 (06.11 1A9DF00) sends mode 0 with one preset's changed keys:
- * u8 preset, u32, u32, u8 count, then per key u8 key index, u8 type, u32 action (analysis/keymap/README.md).
+ * u8 preset, u32, u32, u8 count, then per key u8 key index, u8 type, u32 action.
  * Modes 1 and 2 (pet potions), 3 (preset selection) and 4 are not handled yet.
  */
 public final class KeymapChangeHandler extends AbstractMaplePacketHandler {

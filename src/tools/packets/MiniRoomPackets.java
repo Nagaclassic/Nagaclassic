@@ -10,8 +10,7 @@ import tools.data.output.PacketWriter;
 /**
  * Mini room packets (MoopleDEV MaplePacketCreator getTradeStart, tradeInvite, getTradeChat, getTradePartnerAdd,
  * getTradeResult, getTradeItemAdd, getTradeMesoSet, getTradeConfirmation). S2C PLAYER_INTERACTION starts with a
- * u32 action; the client dispatch is 18.11 1C349C0 (06.11 1CC8B60). Every reader is listed in
- * docs/miniroom-native-proof.md.
+ * u32 action; the client dispatch is 18.11 1C349C0 (06.11 1CC8B60).
  */
 public final class MiniRoomPackets {
 

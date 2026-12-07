@@ -75,7 +75,7 @@ final class ItemCases {
                     0x400125L, 4000000, 2, 42L, 2, 0, 30, 150, 0x10L, 30, 150, 1700000000000L);
             return Reflect.bytes("tools.packets.DropPackets", "enter", t(Reflect.type("server.maps.MapleMapItem"), int.class), item, 1);
         });
-        // Temporary stats (analysis/temp-stat/README.md): Sword Booster (standard), Haste (indie, movement), a
+        // Temporary stats: Sword Booster (standard), Haste (indie, movement), a
         // speed potion (standard, movement), and the reset of Haste.
         c.put("skill.cooldown", () -> Reflect.bytes("tools.packets.BuffPackets", "skillCooldown", t(int.class, int.class), 1001, 120));
         // Duration 0: a toggle. Dark Sight carries its two extra values.

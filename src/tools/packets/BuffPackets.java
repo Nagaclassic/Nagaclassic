@@ -10,7 +10,7 @@ import net.SendOpcode;
 import tools.data.output.PacketWriter;
 
 /**
- * Own temporary stats (MoopleDEV giveBuff / cancelBuff). Layouts: analysis/temp-stat/README.md
+ * Own temporary stats (MoopleDEV giveBuff / cancelBuff).
  * (18.11 handlers 2D65560 and 2D66110, decoder AA66D0).
  */
 public final class BuffPackets {

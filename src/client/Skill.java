@@ -15,7 +15,7 @@ public final class Skill {
 
     /**
      * What the server does with a cast (SPECIAL_MOVE) of a level. Derived from WZ properties only; see
-     * SkillFactory.mechanic for the rules and docs/skills-coverage.md for the evidence.
+     * SkillFactory.mechanic for the rules.
      */
     public enum Mechanic {
         /** Timed temporary stats on the caster (and the party for processtype 17). */
