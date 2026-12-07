@@ -32,7 +32,7 @@ function action(mode, type, selection) {
     status++;
     if (status === 1) {
         if (selection === 0) {
-            var check = cm.checkParty(2, 6, 10, 255);
+            var check = cm.checkParty(2, 6, 10, 200);
             if (check === "NO_PARTY") {
                 cm.sendOk("You need a party of 2 to 6 players at Level 10 or higher to enter Primrose Hill.");
                 cm.dispose();

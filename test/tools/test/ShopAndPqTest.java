@@ -1,3 +1,24 @@
+/*
+	This file is part of the OdinMS Maple Story Server
+    Copyright (C) 2008 Patrick Huy <patrick.huy@frz.cc>
+		       Matthias Butz <matze@odinms.de>
+		       Jan Christian Meyer <vimes@odinms.de>
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as
+    published by the Free Software Foundation version 3 as published by
+    the Free Software Foundation. You may not use, modify or distribute
+    this program under any other version of the GNU Affero General Public
+    License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
 // Credits: NagasakiGG
 package tools.test;
 
@@ -411,6 +432,24 @@ public final class ShopAndPqTest {
             AbstractScriptManager r = AbstractScriptManager.open(AbstractScriptManager.Kind.REACTOR, Integer.toString(rid), "rm", stubApi);
             check(r != null && r.has("act"), "HPQ reactor script loaded: " + rid);
         }
+        boolean[] hpqChecked = { false };
+        AbstractScriptManager.Api hpqApi = new AbstractScriptManager.Api()
+                .method("getMapId", a -> 10001050L)
+                .method("sendSimple", a -> null)
+                .method("sendOk", a -> null)
+                .method("dispose", a -> null)
+                .method("checkParty", a -> {
+                    AbstractScriptManager.number(a, 0, 1, 6);
+                    AbstractScriptManager.number(a, 1, 1, 6);
+                    AbstractScriptManager.number(a, 2, 1, 200);
+                    AbstractScriptManager.number(a, 3, 1, 200);
+                    hpqChecked[0] = true;
+                    return "NO_PARTY";
+                });
+        AbstractScriptManager tory = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, "800019", "cm", hpqApi);
+        tory.call("start");
+        tory.call("action", 1, 0, 0);
+        check(hpqChecked[0], "HPQ entry checkParty bounds validated");
     }
 
     private static void writeXml(Path file, String content) throws IOException {
