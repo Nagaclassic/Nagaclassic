@@ -499,8 +499,25 @@ public final class ShopAndPqTest {
         }
         AbstractScriptManager portal = AbstractScriptManager.open(AbstractScriptManager.Kind.PORTAL, "PQ_01_nextstage_portal", "pi", stubApi);
         check(portal != null && portal.has("enter"), "KPQ nextstage portal script loaded");
-        AbstractScriptManager box = AbstractScriptManager.open(AbstractScriptManager.Kind.ITEM, "consume_2430000", "cm", stubApi);
+        List<String> boxMessages = new ArrayList<>();
+        boolean[] boxGainedItem = { false };
+        AbstractScriptManager.Api boxApi = new AbstractScriptManager.Api()
+                .method("haveItem", a -> AbstractScriptManager.number(a, 0, 1, Integer.MAX_VALUE) == 2430000L)
+                .method("sendOk", a -> {
+                    boxMessages.add(AbstractScriptManager.text(a, 0));
+                    return null;
+                })
+                .method("gainItem", a -> {
+                    boxGainedItem[0] = true;
+                    return true;
+                })
+                .method("dispose", a -> null);
+        AbstractScriptManager box = AbstractScriptManager.open(AbstractScriptManager.Kind.ITEM, "consume_2430000", "cm", boxApi);
         check(box != null && box.has("start"), "Companion's Magic Box script loaded");
+        box.call("start");
+        checkEquals(1, boxMessages.size(), "Companion's Magic Box sends notice once");
+        checkEquals("not available yet", boxMessages.get(0), "Companion's Magic Box reports not available yet");
+        check(!boxGainedItem[0], "Companion's Magic Box does not consume box or grant unverified items");
         for (int rid = 1000001; rid <= 1000012; rid++) {
             AbstractScriptManager r = AbstractScriptManager.open(AbstractScriptManager.Kind.REACTOR, Integer.toString(rid), "rm", stubApi);
             check(r != null && r.has("act"), "HPQ reactor script loaded: " + rid);
