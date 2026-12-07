@@ -7,7 +7,7 @@ package server.life;
  */
 public final class MapleMonsterStats {
 
-    public final int id, level, initialAction, paDamage;
+    public final int id, level, initialAction, paDamage, pdDamage;
     public final long maxHp, maxMp, experience;
     /** Mob.wz info/boss; a boss takes no status (MoopleDEV applyStatus). */
     public final boolean boss;
@@ -17,11 +17,16 @@ public final class MapleMonsterStats {
     public final String elemAttr;
 
     public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction, boolean boss, String elemAttr) {
-        this(id, level, maxHp, maxMp, experience, initialAction, boss, elemAttr, 0, false);
+        this(id, level, maxHp, maxMp, experience, initialAction, boss, elemAttr, 0, 0, false);
     }
 
     public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction,
             boolean boss, String elemAttr, int paDamage, boolean damagedByMob) {
+        this(id, level, maxHp, maxMp, experience, initialAction, boss, elemAttr, paDamage, 0, damagedByMob);
+    }
+
+    public MapleMonsterStats(int id, int level, long maxHp, long maxMp, long experience, int initialAction,
+            boolean boss, String elemAttr, int paDamage, int pdDamage, boolean damagedByMob) {
         this.boss = boss;
         this.damagedByMob = damagedByMob;
         this.elemAttr = elemAttr;
@@ -32,6 +37,7 @@ public final class MapleMonsterStats {
         this.experience = experience;
         this.initialAction = initialAction;
         this.paDamage = paDamage;
+        this.pdDamage = pdDamage;
     }
 
     public boolean isBoss() {
@@ -44,6 +50,10 @@ public final class MapleMonsterStats {
 
     public int getPADamage() {
         return paDamage;
+    }
+
+    public int getPDDamage() {
+        return pdDamage;
     }
 
     /** Whether the monster is immune to or strong against the element of a skill (Skill.wz elemAttr, lower case). */

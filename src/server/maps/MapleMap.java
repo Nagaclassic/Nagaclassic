@@ -618,10 +618,14 @@ public class MapleMap {
 
     /** MOB_DAMAGE_MOB_FRIENDLY (0x0301): attacker controlled by characterId damages a damagedByMob target. */
     public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid) {
-        return damageFriendlyMob(characterId, attackerOid, targetOid, System.currentTimeMillis());
+        return damageFriendlyMob(characterId, attackerOid, targetOid, System.currentTimeMillis(), Math.random());
     }
 
     public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid, long nowMs) {
+        return damageFriendlyMob(characterId, attackerOid, targetOid, nowMs, Math.random());
+    }
+
+    public boolean damageFriendlyMob(long characterId, long attackerOid, long targetOid, long nowMs, double u01) {
         synchronized (lifeLock) {
             if (!members.containsKey(characterId) || attackerOid == targetOid) {
                 return false;
@@ -640,8 +644,14 @@ public class MapleMap {
             if (!target.tryConsumeMobDamageCooldown(nowMs, 1500L)) {
                 return false;
             }
-            // Source: MoopleDEV (MoopleEurope MobDamageMobFriendlyHandler)
-            long rawDamage = Math.max(1L, attacker.getStats().getPADamage());
+            double roll = Math.max(0.0, Math.min(1.0, u01));
+            // Source: ClassicFormulas (player damage taken), applied to mob target
+            long rawDamage = constants.ClassicFormulas.damageTaken(
+                    attacker.getStats().getPADamage(),
+                    100,
+                    roll,
+                    target.getStats().getPDDamage(),
+                    target.getStats().getLevel());
             long applied = target.damage(0, 0, rawDamage);
             if (applied <= 0) {
                 return false;

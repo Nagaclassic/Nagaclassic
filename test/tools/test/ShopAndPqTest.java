@@ -388,13 +388,43 @@ public final class ShopAndPqTest {
             writeXml(mobDir.resolve("0800019.img.xml"),
                     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                     + "<imgdir name=\"0800019.img\">\n"
-                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"30\"/><int name=\"maxHP\" value=\"5000\"/><int name=\"maxMP\" value=\"200\"/><int name=\"exp\" value=\"0\"/><int name=\"damagedByMob\" value=\"1\"/><int name=\"dropItemPeriod\" value=\"6\"/></imgdir>\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"30\"/><int name=\"maxHP\" value=\"5000\"/><int name=\"maxMP\" value=\"200\"/><int name=\"PADamage\" value=\"0\"/><int name=\"PDDamage\" value=\"0\"/><int name=\"exp\" value=\"0\"/><int name=\"damagedByMob\" value=\"1\"/><int name=\"dropItemPeriod\" value=\"6\"/></imgdir>\n"
                     + "  <imgdir name=\"stand\"/>\n"
                     + "</imgdir>\n");
             writeXml(mobDir.resolve("0800020.img.xml"),
                     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                     + "<imgdir name=\"0800020.img\">\n"
-                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"11\"/><int name=\"maxHP\" value=\"218\"/><int name=\"maxMP\" value=\"0\"/><int name=\"PADamage\" value=\"30\"/><int name=\"exp\" value=\"36\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"11\"/><int name=\"maxHP\" value=\"218\"/><int name=\"maxMP\" value=\"30\"/><int name=\"PADamage\" value=\"30\"/><int name=\"PDDamage\" value=\"15\"/><int name=\"exp\" value=\"36\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
+                    + "  <imgdir name=\"stand\"/>\n"
+                    + "</imgdir>\n");
+            writeXml(mobDir.resolve("0800021.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0800021.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"11\"/><int name=\"maxHP\" value=\"242\"/><int name=\"maxMP\" value=\"30\"/><int name=\"PADamage\" value=\"30\"/><int name=\"PDDamage\" value=\"15\"/><int name=\"exp\" value=\"36\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
+                    + "  <imgdir name=\"stand\"/>\n"
+                    + "</imgdir>\n");
+            writeXml(mobDir.resolve("0800022.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0800022.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"13\"/><int name=\"maxHP\" value=\"242\"/><int name=\"maxMP\" value=\"10\"/><int name=\"PADamage\" value=\"42\"/><int name=\"PDDamage\" value=\"15\"/><int name=\"exp\" value=\"42\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
+                    + "  <imgdir name=\"stand\"/>\n"
+                    + "</imgdir>\n");
+            writeXml(mobDir.resolve("0800023.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0800023.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"13\"/><int name=\"maxHP\" value=\"242\"/><int name=\"maxMP\" value=\"10\"/><int name=\"PADamage\" value=\"42\"/><int name=\"PDDamage\" value=\"15\"/><int name=\"exp\" value=\"10\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
+                    + "  <imgdir name=\"stand\"/>\n"
+                    + "</imgdir>\n");
+            writeXml(mobDir.resolve("0800024.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0800024.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"15\"/><int name=\"maxHP\" value=\"310\"/><int name=\"maxMP\" value=\"30\"/><int name=\"PADamage\" value=\"54\"/><int name=\"PDDamage\" value=\"25\"/><int name=\"exp\" value=\"49\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
+                    + "  <imgdir name=\"stand\"/>\n"
+                    + "</imgdir>\n");
+            writeXml(mobDir.resolve("0800025.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0800025.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"15\"/><int name=\"maxHP\" value=\"310\"/><int name=\"maxMP\" value=\"30\"/><int name=\"PADamage\" value=\"54\"/><int name=\"PDDamage\" value=\"25\"/><int name=\"exp\" value=\"49\"/><int name=\"damagedByMob\" value=\"0\"/></imgdir>\n"
                     + "  <imgdir name=\"stand\"/>\n"
                     + "</imgdir>\n");
 
@@ -479,7 +509,7 @@ public final class ShopAndPqTest {
                 int[] mobFriendlyPackets = { 0 };
                 int[] mobPercentPackets = { 0 };
                 long[] lastMobDamageAmount = { 0L };
-                java.util.concurrent.CountDownLatch friendlyHitLatch = new java.util.concurrent.CountDownLatch(3);
+                java.util.concurrent.CountDownLatch friendlyHitLatch = new java.util.concurrent.CountDownLatch(15);
                 map.enterLife(1L, new MapleMap.LifeListener() {
                     @Override public void spawn(server.life.MonsterSnapshot m) { }
                     @Override public void remove(server.life.MonsterSnapshot m, long k) { }
@@ -502,29 +532,58 @@ public final class ShopAndPqTest {
                 MapleMonster pig = map.getMonsterObject(pigOid);
                 check(pig != null && !pig.getStats().isDamagedByMob(), "Ribbon Pig attacker has damagedByMob=false");
                 checkEquals(30, pig.getStats().getPADamage(), "Ribbon Pig loads PADamage=30 from Mob.wz");
+                checkEquals(15, pig.getStats().getPDDamage(), "Ribbon Pig loads PDDamage=15 from Mob.wz");
+                checkEquals(0, liveBunny.getStats().getPDDamage(), "Moon Bunny loads PDDamage=0 from Mob.wz");
                 long wrongController = pig.getController() == 1L ? 2L : 1L;
                 long rightController = pig.getController();
-                check(!map.damageFriendlyMob(wrongController, pigOid, liveBunny.getMapObjectId(), 10_000L),
+                check(!map.damageFriendlyMob(wrongController, pigOid, liveBunny.getMapObjectId(), 10_000L, 0.0),
                         "Wrong controller rejected for MOB_DAMAGE_MOB_FRIENDLY");
                 checkEquals(5000L, liveBunny.getHp(), "Moon Bunny HP unchanged after wrong-controller hit");
 
-                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 10_000L),
-                        "Controller hit applies PADamage to Moon Bunny");
-                checkEquals(4970L, liveBunny.getHp(), "Moon Bunny HP reduced by attacker PADamage=30");
-                check(!map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_499L),
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 10_000L, 0.0),
+                        "Controller hit applies ClassicFormulas damage to Moon Bunny");
+                checkEquals(4967L, liveBunny.getHp(), "Moon Bunny HP reduced by 0800020 min ClassicFormulas roll (33)");
+                check(!map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_499L, 0.0),
                         "1500ms cooldown blocks second hit before 1500ms");
-                checkEquals(4970L, liveBunny.getHp(), "Moon Bunny HP unchanged during cooldown");
-                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_500L),
+                checkEquals(4967L, liveBunny.getHp(), "Moon Bunny HP unchanged during cooldown");
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 11_500L, 0.999999),
                         "Next hit allowed once 1500ms elapsed");
-                checkEquals(4940L, liveBunny.getHp(), "Moon Bunny HP reduced by second PADamage=30 hit");
+                checkEquals(4929L, liveBunny.getHp(), "Moon Bunny HP reduced by 0800020 max ClassicFormulas roll (38)");
 
-                liveBunny.damage(4920L);
-                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), 13_000L),
+                int[][] hpqAttackers = {
+                    { 800020, 11, 30, 15, 33, 38 },
+                    { 800021, 11, 30, 15, 33, 38 },
+                    { 800022, 13, 42, 15, 47, 55 },
+                    { 800023, 13, 42, 15, 47, 55 },
+                    { 800024, 15, 54, 25, 61, 72 },
+                    { 800025, 15, 54, 25, 61, 72 }
+                };
+                long hitTime = 13_000L;
+                for (int[] spec : hpqAttackers) {
+                    long atkOid = map.spawnTempMonster(spec[0], -180, -430);
+                    MapleMonster atkMob = map.getMonsterObject(atkOid);
+                    checkEquals(spec[1], atkMob.getStats().getLevel(), "Mob " + spec[0] + " level");
+                    checkEquals(spec[2], atkMob.getStats().getPADamage(), "Mob " + spec[0] + " PADamage");
+                    checkEquals(spec[3], atkMob.getStats().getPDDamage(), "Mob " + spec[0] + " PDDamage");
+                    long beforeMin = liveBunny.getHp();
+                    check(map.damageFriendlyMob(atkMob.getController(), atkOid, liveBunny.getMapObjectId(), hitTime, 0.0),
+                            "Mob " + spec[0] + " min hit applies");
+                    checkEquals(spec[4], beforeMin - liveBunny.getHp(), "Mob " + spec[0] + " min damage matches ClassicFormulas");
+                    hitTime += 1500L;
+                    long beforeMax = liveBunny.getHp();
+                    check(map.damageFriendlyMob(atkMob.getController(), atkOid, liveBunny.getMapObjectId(), hitTime, 0.999999),
+                            "Mob " + spec[0] + " max hit applies");
+                    checkEquals(spec[5], beforeMax - liveBunny.getHp(), "Mob " + spec[0] + " max damage matches ClassicFormulas");
+                    hitTime += 1500L;
+                }
+
+                liveBunny.damage(liveBunny.getHp() - 20L);
+                check(map.damageFriendlyMob(rightController, pigOid, liveBunny.getMapObjectId(), hitTime, 0.0),
                         "Lethal mob-vs-mob hit kills Moon Bunny");
                 check(!hpq.isMonsterAlive(liveBunny), "Moon Bunny is no longer alive after lethal hit");
                 worker.submit(() -> null).get(2, TimeUnit.SECONDS);
                 check(friendlyHitLatch.await(2, TimeUnit.SECONDS), "Mob-vs-mob 0x03E8 deliveries completed");
-                checkEquals(3, mobFriendlyPackets[0], "Mob-vs-mob hits broadcast 0x03E8 three times");
+                checkEquals(15, mobFriendlyPackets[0], "Mob-vs-mob hits broadcast 0x03E8 fifteen times");
                 checkEquals(0, mobPercentPackets[0], "Mob-vs-mob hits never broadcast 0x03EE");
                 checkEquals(20L, lastMobDamageAmount[0], "Lethal 0x03E8 reports applied damage (20)");
                 checkEquals(0x0301, net.RecvOpcode.MOB_DAMAGE_MOB_FRIENDLY.getValue(),
