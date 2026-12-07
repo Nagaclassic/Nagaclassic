@@ -4,7 +4,7 @@ var COUPON = 4001001;
 var PASS = 4001002;
 var BOX = 2430000;
 
-// Exact Map8/080000100..080000300 coordinates from Map.wz
+// Exact Map0/080000100..080000300 coordinates from Map.wz
 var STAGE2_ROPES = [
     [-745, -360, -690, -170], // lr[4]
     [-610, -350, -555, -155], // lr[5]
