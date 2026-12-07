@@ -498,6 +498,7 @@ public final class ShopAndPqTest {
         boolean[] hpqChecked = { false };
         AbstractScriptManager.Api hpqApi = new AbstractScriptManager.Api()
                 .method("getMapId", a -> 10001050L)
+                .method("getMaxLevel", a -> constants.ExpTable.MAX_LEVEL)
                 .method("sendSimple", a -> null)
                 .method("sendOk", a -> null)
                 .method("dispose", a -> null)

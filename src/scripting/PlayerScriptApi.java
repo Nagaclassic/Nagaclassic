@@ -46,6 +46,7 @@ public final class PlayerScriptApi {
         api.method("getPlayerId", args -> session.getPlayer().getId());
         api.method("getPlayerName", args -> session.getPlayer().getName());
         api.method("getLevel", args -> session.getPlayer().getLevel());
+        api.method("getMaxLevel", args -> constants.ExpTable.MAX_LEVEL);
         api.method("getJob", args -> session.getPlayer().getJob());
         api.method("getJobId", args -> session.getPlayer().getJob());
         api.method("changeJobById", this::changeJobById);
