@@ -1,0 +1,453 @@
+// Credits: NagasakiGG
+package tools.test;
+
+import java.awt.Point;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.RecvOpcode;
+import net.SendOpcode;
+import scripting.AbstractScriptManager;
+import scripting.event.EventInstanceManager;
+import server.MapleInventoryManipulator;
+import server.MapleItemInformationProvider;
+import server.MapleShop;
+import server.MapleShopItem;
+import server.maps.ClassicMaps;
+import server.maps.MapleReactor;
+import server.maps.MapleReactorFactory;
+import server.maps.MapleReactorStats;
+import tools.packets.ReactorPackets;
+import tools.packets.ShopPackets;
+
+/**
+ * Self-contained tests for NPC shops (schema catalog, OpenShop/ConfirmShopTransaction packets,
+ * sell/recharge math), Reactor state machines/packets, and Kerning PQ + Henesys PQ scripts.
+ */
+public final class ShopAndPqTest {
+
+    private static final Pattern SHOP_ROW = Pattern.compile("\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)");
+    private static final Pattern SHOP_ITEM_ROW = Pattern.compile(
+            "\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)");
+
+    private static int checks;
+
+    private ShopAndPqTest() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        testOpcodes();
+        testShopSchemaAndScripts();
+        testShopPricingMath();
+        testShopPacketsWithTempWz();
+        testReactorPacketsAndStatsWithTempWz();
+        testEventScriptsAndPqNpcScripts();
+        System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError("Failed check: " + message);
+        }
+        checks++;
+    }
+
+    private static void checkEquals(long expected, long actual, String message) {
+        if (expected != actual) {
+            throw new AssertionError(message + ": expected=" + expected + " actual=" + actual);
+        }
+        checks++;
+    }
+
+    private static void checkEquals(String expected, String actual, String message) {
+        if (!expected.equals(actual)) {
+            throw new AssertionError(message + ": expected=" + expected + " actual=" + actual);
+        }
+        checks++;
+    }
+
+    private static void testOpcodes() {
+        checkEquals(0x00F7, RecvOpcode.NPC_SHOP_ACTION.getValue(), "NPC_SHOP_ACTION opcode");
+        checkEquals(0x032D, RecvOpcode.REACTOR_HIT.getValue(), "REACTOR_HIT opcode");
+        checkEquals(0x055E, SendOpcode.OPEN_NPC_SHOP.getValue(), "OPEN_NPC_SHOP opcode");
+        checkEquals(0x055F, SendOpcode.CONFIRM_SHOP_TRANSACTION.getValue(), "CONFIRM_SHOP_TRANSACTION opcode");
+        checkEquals(0x0479, SendOpcode.REACTOR_CHANGE_STATE.getValue(), "REACTOR_CHANGE_STATE opcode");
+        checkEquals(0x0485, SendOpcode.REACTOR_ENTER_FIELD.getValue(), "REACTOR_ENTER_FIELD opcode");
+        checkEquals(0x0486, SendOpcode.REACTOR_LEAVE_FIELD.getValue(), "REACTOR_LEAVE_FIELD opcode");
+    }
+
+    private static void testShopSchemaAndScripts() throws IOException {
+        Path sqlDir = Paths.get("sql");
+        List<String> sqlEntries = new ArrayList<>();
+        try (java.util.stream.Stream<Path> s = Files.list(sqlDir)) {
+            s.forEach(p -> sqlEntries.add(p.getFileName().toString()));
+        }
+        Collections.sort(sqlEntries);
+        checkEquals(2, sqlEntries.size(), "Only two SQL files permitted in sql/");
+        checkEquals("monsterdrop.sql", sqlEntries.get(0), "monsterdrop.sql present");
+        checkEquals("nagaclassic_mscw.sql", sqlEntries.get(1), "nagaclassic_mscw.sql present");
+
+        String schema = new String(Files.readAllBytes(sqlDir.resolve("nagaclassic_mscw.sql")), StandardCharsets.UTF_8);
+        check(schema.contains("`safetyCharmRevive`"), "safetyCharmRevive column kept in schema");
+        check(!schema.contains("citizen_req"), "Unused citizen_req column removed");
+        check(schema.contains("CREATE TABLE IF NOT EXISTS `shops`"), "shops DDL in nagaclassic_mscw.sql");
+        check(schema.contains("CREATE TABLE IF NOT EXISTS `shopitems`"), "shopitems DDL in nagaclassic_mscw.sql");
+
+        Map<Integer, Integer> shops = new LinkedHashMap<>();
+        Map<Integer, List<MapleShopItem>> itemsByShop = new LinkedHashMap<>();
+        boolean inShops = false;
+        boolean inItems = false;
+        for (String line : schema.split("\\R")) {
+            String clean = line.replaceFirst("--.*$", "").trim();
+            if (clean.isEmpty()) continue;
+            if (clean.startsWith("INSERT INTO `shops`")) {
+                inShops = true;
+                inItems = false;
+            } else if (clean.startsWith("INSERT INTO `shopitems`")) {
+                inItems = true;
+                inShops = false;
+            }
+            if (inShops) {
+                Matcher m = SHOP_ROW.matcher(clean);
+                while (m.find()) {
+                    shops.put(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)));
+                }
+            } else if (inItems) {
+                Matcher m = SHOP_ITEM_ROW.matcher(clean);
+                while (m.find()) {
+                    int shopId = Integer.parseInt(m.group(1));
+                    itemsByShop.computeIfAbsent(shopId, k -> new ArrayList<>())
+                            .add(new MapleShopItem(
+                                    shopId,
+                                    Integer.parseInt(m.group(2)),
+                                    Integer.parseInt(m.group(3)),
+                                    Integer.parseInt(m.group(4)),
+                                    Integer.parseInt(m.group(5)),
+                                    Integer.parseInt(m.group(6))));
+                }
+            }
+            if (clean.endsWith(";")) {
+                inShops = false;
+                inItems = false;
+            }
+        }
+
+        checkEquals(42, shops.size(), "Active MeowDB NPC shops count");
+        check(shops.containsKey(21), "Shop 21 (Lucy) present");
+        check(shops.containsKey(410), "Shop 410 (Dr. Faymus) present");
+        check(shops.containsKey(1112), "Shop 1112 (Scott) present");
+        check(!shops.containsKey(1008), "Corporal Wilson (1008) has opensNoShop");
+
+        int totalItems = 0;
+        for (Map.Entry<Integer, Integer> entry : shops.entrySet()) {
+            checkEquals(entry.getKey().intValue(), entry.getValue().intValue(), "Shop/NPC parity");
+            List<MapleShopItem> list = itemsByShop.getOrDefault(entry.getKey(), Collections.emptyList());
+            check(!list.isEmpty(), "Shop " + entry.getKey() + " has items");
+            for (MapleShopItem item : list) {
+                check(MapleInventoryManipulator.isOrdinary(item.itemId), "Ordinary item ID in shop: " + item.itemId);
+                check(item.price >= 0, "Non-negative price for " + item.itemId);
+                totalItems++;
+            }
+            Path npcScript = Paths.get("scripts", "npc", entry.getValue() + ".js");
+            check(Files.isRegularFile(npcScript), "NPC shop script exists: " + npcScript);
+        }
+        checkEquals(962, totalItems, "Total shopitems rows in nagaclassic_mscw.sql");
+        check(Files.isRegularFile(Paths.get("scripts", "npc", "1008.js")), "Corporal Wilson script exists");
+
+        boolean foundSubi = false;
+        for (MapleShopItem item : itemsByShop.get(410)) {
+            if (item.itemId == 2070000) {
+                foundSubi = true;
+                checkEquals(500, item.price, "Subi buy price");
+            }
+        }
+        check(foundSubi, "Dr. Faymus (410) sells Subi Throwing-Stars (2070000)");
+    }
+
+    private static void testShopPricingMath() {
+        checkEquals(250, MapleShop.sellPrice(25, false, 10, 0.0), "Stackable sell gain (10x Red Potion @25)");
+        checkEquals(1590, MapleShop.sellPrice(1590, false, 1, 0.0), "Equipment sell gain");
+        checkEquals(400, MapleShop.sellPrice(250, true, 500, 0.3), "Rechargeable sell gain full stack");
+        checkEquals(250, MapleShop.sellPrice(250, true, 0, 0.3), "Empty rechargeable stack keeps base price");
+        checkEquals(0, MapleShop.sellPrice(25, false, 0, 0.0), "Normal item zero quantity returns 0");
+        checkEquals(90, MapleShop.rechargeCost(300, 0.3), "Recharge cost 300 Subis");
+        checkEquals(1, MapleShop.rechargeCost(1, 0.3), "Minimum 1 meso recharge cost");
+        checkEquals(0, MapleShop.rechargeCost(0, 0.3), "Full stack recharge cost is 0");
+    }
+
+    private static void testShopPacketsWithTempWz() throws Exception {
+        withTempWzPath("mscw-shop-test", root -> {
+            Path consume = root.resolve("Item.wz").resolve("Consume");
+            Files.createDirectories(consume);
+            writeXml(consume.resolve("0200.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0200.img\">\n"
+                    + "  <imgdir name=\"02000000\">\n"
+                    + "    <imgdir name=\"info\"><int name=\"price\" value=\"25\"/><int name=\"slotMax\" value=\"100\"/></imgdir>\n"
+                    + "  </imgdir>\n"
+                    + "</imgdir>\n");
+            writeXml(consume.resolve("0207.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0207.img\">\n"
+                    + "  <imgdir name=\"02070000\">\n"
+                    + "    <imgdir name=\"info\"><int name=\"price\" value=\"250\"/><float name=\"unitPrice\" value=\"0.3\"/><int name=\"slotMax\" value=\"500\"/></imgdir>\n"
+                    + "  </imgdir>\n"
+                    + "</imgdir>\n");
+
+            List<MapleShopItem> entries = Arrays.asList(
+                    new MapleShopItem(410, 2000000, 50, 1, 0, 0),
+                    new MapleShopItem(410, 2070000, 500, 2, 0, 0),
+                    new MapleShopItem(410, 1002000, 800, 3, 0, 0));
+            MapleItemInformationProvider ii = MapleItemInformationProvider.getInstance();
+            checkEquals(25, ii.getPrice(2000000), "Red Potion info/price");
+            check(Math.abs(ii.getUnitPrice(2070000) - 0.3) < 1e-6, "Subi unitPrice");
+
+            byte[] pkt = ShopPackets.openShop(410, entries, ii);
+            ByteBuffer buf = ByteBuffer.wrap(pkt).order(ByteOrder.LITTLE_ENDIAN);
+            checkEquals(0x055E, buf.getShort() & 0xffff, "OPEN_NPC_SHOP header");
+            checkEquals(410, buf.getInt(), "NPC ID");
+            checkEquals(0, buf.get(), "Zero flag");
+            buf.getInt();
+            buf.getInt();
+            checkEquals(0, buf.getShort() & 0xffff, "Empty shopTag");
+            buf.getInt();
+            checkEquals(3, buf.getShort() & 0xffff, "Item count");
+            byte[] unitBytes = new byte[8];
+            ByteBuffer.wrap(unitBytes).order(ByteOrder.LITTLE_ENDIAN).putDouble(0.3);
+            check(indexOf(pkt, unitBytes) > 0, "Rechargeable double unitPrice(0.3) encoded in OpenShop");
+
+            byte[] confirmOk = ShopPackets.confirmBuy(2000000);
+            ByteBuffer cb = ByteBuffer.wrap(confirmOk).order(ByteOrder.LITTLE_ENDIAN);
+            checkEquals(0x055F, cb.getShort() & 0xffff, "CONFIRM_SHOP_TRANSACTION header");
+            checkEquals(ShopPackets.BUY_OK, cb.get(), "Buy OK code");
+            checkEquals(0, cb.get(), "Buy OK spacer");
+            checkEquals(2000000, cb.getInt(), "Bought item ID");
+
+            byte[] unlock = ShopPackets.confirm(ShopPackets.UNLOCK);
+            checkEquals(3, unlock.length, "Unlock confirm packet length");
+            checkEquals(ShopPackets.UNLOCK, unlock[2] & 0xff, "Unlock code 0x10");
+        });
+    }
+
+    private static void testReactorPacketsAndStatsWithTempWz() throws Exception {
+        withTempWzPath("mscw-reactor-test", root -> {
+            Path reactorDir = root.resolve("Reactor.wz");
+            Files.createDirectories(reactorDir);
+            writeXml(reactorDir.resolve("1000001.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"1000001.img\">\n"
+                    + "  <imgdir name=\"0\"><imgdir name=\"event\"><imgdir name=\"0\"><int name=\"type\" value=\"0\"/><int name=\"state\" value=\"1\"/></imgdir></imgdir></imgdir>\n"
+                    + "  <imgdir name=\"1\"><imgdir name=\"event\"><imgdir name=\"0\"><int name=\"type\" value=\"0\"/><int name=\"state\" value=\"2\"/></imgdir></imgdir></imgdir>\n"
+                    + "  <string name=\"action\" value=\"moonItem0\"/>\n"
+                    + "</imgdir>\n");
+            writeXml(reactorDir.resolve("1000002.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"1000002.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"link\" value=\"1000001\"/></imgdir>\n"
+                    + "  <string name=\"action\" value=\"moonItem1\"/>\n"
+                    + "</imgdir>\n");
+            writeXml(reactorDir.resolve("1000007.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"1000007.img\">\n"
+                    + "  <imgdir name=\"0\"><imgdir name=\"event\"><imgdir name=\"0\">"
+                    + "    <int name=\"type\" value=\"100\"/><int name=\"state\" value=\"1\"/>"
+                    + "    <vector name=\"lt\" x=\"-19\" y=\"-42\"/><vector name=\"rb\" x=\"20\" y=\"16\"/>"
+                    + "    <int name=\"0\" value=\"4001017\"/><int name=\"1\" value=\"1\"/>"
+                    + "  </imgdir></imgdir></imgdir>\n"
+                    + "</imgdir>\n");
+
+            Path mapDir = root.resolve("Map.wz").resolve("Map").resolve("Map0");
+            Files.createDirectories(mapDir);
+            writeXml(mapDir.resolve("080003000.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"080003000.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"returnMap\" value=\"80003000\"/><int name=\"forcedReturn\" value=\"80003300\"/></imgdir>\n"
+                    + "  <imgdir name=\"portal\"><imgdir name=\"0\"><string name=\"pn\" value=\"sp\"/><int name=\"pt\" value=\"0\"/><int name=\"tm\" value=\"999999999\"/><string name=\"tn\" value=\"\"/><int name=\"x\" value=\"0\"/><int name=\"y\" value=\"0\"/></imgdir></imgdir>\n"
+                    + "  <imgdir name=\"reactor\">\n"
+                    + "    <imgdir name=\"0\"><int name=\"id\" value=\"1000007\"/><string name=\"name\" value=\"moonflower1\"/><int name=\"x\" value=\"4\"/><int name=\"y\" value=\"-690\"/><int name=\"f\" value=\"0\"/><int name=\"reactorTime\" value=\"-1\"/></imgdir>\n"
+                    + "  </imgdir>\n"
+                    + "</imgdir>\n");
+
+            MapleReactorStats nut2 = MapleReactorFactory.getStats(1000002);
+            checkEquals("moonItem1", nut2.getAction(), "Linked reactor keeps own action");
+            check(nut2.hasEvents((byte) 0), "Linked reactor inherits state 0");
+            checkEquals(1, nut2.eventsFor((byte) 0).get(0).nextState, "Linked reactor state transition");
+
+            MapleReactorStats mf = MapleReactorFactory.getStats(1000007);
+            MapleReactorStats.StateEvent dropEv = mf.eventsFor((byte) 0).get(0);
+            Point mfPos = new Point(4, -690);
+            check(dropEv.matchesDrop(mfPos, 4001017, 1, new Point(0, -700)), "Seed dropped inside Moonflower box triggers");
+            check(!dropEv.matchesDrop(mfPos, 4001018, 1, new Point(0, -700)), "Wrong seed does not trigger Moonflower");
+            check(!dropEv.matchesDrop(mfPos, 4001017, 1, new Point(100, -700)), "Seed outside box does not trigger");
+
+            ClassicMaps.MapData mapData = ClassicMaps.load(80003000);
+            checkEquals(1, mapData.reactors.size(), "MapData loads reactor entries");
+            ClassicMaps.Reactor rSpawn = mapData.reactors.get(0);
+            MapleReactor live = new MapleReactor(55L, rSpawn, mf);
+
+            byte[] spawnPkt = ReactorPackets.spawn(live);
+            ByteBuffer sb = ByteBuffer.wrap(spawnPkt).order(ByteOrder.LITTLE_ENDIAN);
+            checkEquals(0x0485, sb.getShort() & 0xffff, "REACTOR_ENTER_FIELD opcode");
+            checkEquals(0, sb.get(), "Enter field leading 0");
+            checkEquals(55, sb.getInt(), "Reactor oid");
+            checkEquals(1000007, sb.getInt(), "Reactor template");
+            checkEquals(0, sb.get(), "Initial state");
+            checkEquals(4, sb.getShort(), "Reactor X");
+            checkEquals(-690, sb.getShort(), "Signed negative Reactor Y");
+            checkEquals(0, sb.get(), "Facing");
+            int nameLen = sb.getShort() & 0xffff;
+            byte[] nameBytes = new byte[nameLen];
+            sb.get(nameBytes);
+            checkEquals("moonflower1", new String(nameBytes, StandardCharsets.US_ASCII), "Reactor name");
+
+            live.setState((byte) 1);
+            byte[] hitPkt = ReactorPackets.hit(live, 250, 0);
+            ByteBuffer hb = ByteBuffer.wrap(hitPkt).order(ByteOrder.LITTLE_ENDIAN);
+            checkEquals(0x0479, hb.getShort() & 0xffff, "REACTOR_CHANGE_STATE opcode");
+            checkEquals(55, hb.getInt(), "Hit oid");
+            checkEquals(1, hb.get(), "New state");
+            checkEquals(4, hb.getShort(), "Hit X");
+            checkEquals(-690, hb.getShort(), "Hit Y");
+            checkEquals(250, hb.getShort() & 0xffff, "Frame delay");
+            checkEquals(0, hb.get(), "Event idx");
+
+            byte[] leavePkt = ReactorPackets.destroy(live);
+            checkEquals(6, leavePkt.length, "REACTOR_LEAVE_FIELD length");
+            checkEquals(0x0486, ByteBuffer.wrap(leavePkt).order(ByteOrder.LITTLE_ENDIAN).getShort() & 0xffff, "REACTOR_LEAVE_FIELD opcode");
+        });
+    }
+
+    private static void testEventScriptsAndPqNpcScripts() throws Exception {
+        withTempWzPath("mscw-pq-events-test", root -> {
+            Path mapDir = root.resolve("Map.wz").resolve("Map").resolve("Map0");
+            Files.createDirectories(mapDir);
+            for (int mid : new int[] { 80000000, 80000100, 80000200, 80000300, 80000400, 80000500 }) {
+                writeXml(mapDir.resolve(String.format("%09d.img.xml", mid)),
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        + "<imgdir name=\"" + String.format("%09d.img", mid) + "\">\n"
+                        + "  <imgdir name=\"info\"><int name=\"returnMap\" value=\"80000000\"/><int name=\"forcedReturn\" value=\"80000600\"/></imgdir>\n"
+                        + "  <imgdir name=\"portal\"><imgdir name=\"0\"><string name=\"pn\" value=\"sp\"/><int name=\"pt\" value=\"0\"/><int name=\"tm\" value=\"999999999\"/><string name=\"tn\" value=\"\"/><int name=\"x\" value=\"0\"/><int name=\"y\" value=\"0\"/></imgdir></imgdir>\n"
+                        + "</imgdir>\n");
+            }
+            writeXml(mapDir.resolve("080003000.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"080003000.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"returnMap\" value=\"80003000\"/><int name=\"forcedReturn\" value=\"80003300\"/></imgdir>\n"
+                    + "  <imgdir name=\"portal\"><imgdir name=\"0\"><string name=\"pn\" value=\"sp\"/><int name=\"pt\" value=\"0\"/><int name=\"tm\" value=\"999999999\"/><string name=\"tn\" value=\"\"/><int name=\"x\" value=\"0\"/><int name=\"y\" value=\"0\"/></imgdir></imgdir>\n"
+                    + "</imgdir>\n");
+
+            ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
+            try {
+                List<EventInstanceManager.Member> mockParty = new ArrayList<>();
+                Map<String, Long> warpedMap = new LinkedHashMap<>();
+                for (int i = 1; i <= 4; i++) {
+                    final long pid = i;
+                    final String pname = "Player" + i;
+                    mockParty.add(new EventInstanceManager.Member() {
+                        public long id() { return pid; }
+                        public String name() { return pname; }
+                        public boolean available() { return true; }
+                        public void warp(long map, int portal) { warpedMap.put(pname, map); }
+                        public void gainExp(long exp) { }
+                        public boolean gainItem(int itemId, int quantity) { return true; }
+                        public void removeAll(int itemId) { }
+                        public void sendMessage(int type, String message) { }
+                    });
+                }
+
+                EventInstanceManager kpq = new EventInstanceManager(
+                        AbstractScriptManager.Kind.EVENT, "KerningPQ", mockParty, 0, worker, ignored -> { });
+                check(kpq.open(), "KerningPQ event opens cleanly");
+                checkEquals("1", kpq.getProperty("stage"), "KerningPQ starts at stage 1");
+                checkEquals(3, kpq.getProperty("stage2_combo").split(",").length, "Stage 2 picks 3 ropes");
+                checkEquals(3, kpq.getProperty("stage3_combo").split(",").length, "Stage 3 picks 3 platforms");
+                checkEquals(3, kpq.getProperty("stage4_combo").split(",").length, "Stage 4 picks 3 barrels");
+                for (int i = 1; i <= 4; i++) {
+                    checkEquals(80000000L, warpedMap.get("Player" + i), "Player" + i + " warped to KPQ Stage 1");
+                }
+                kpq.close("test-end");
+
+                warpedMap.clear();
+                EventInstanceManager hpq = new EventInstanceManager(
+                        AbstractScriptManager.Kind.EVENT, "HenesysPQ", mockParty.subList(0, 2), 0, worker, ignored -> { });
+                check(hpq.open(), "HenesysPQ event opens cleanly");
+                checkEquals("summon", hpq.getProperty("stage"), "HenesysPQ starts in summon stage");
+                checkEquals(80003000L, warpedMap.get("Player1"), "Player1 warped to Primrose Hill");
+                hpq.action(1L, "moon_bunny_summoned");
+                checkEquals("defend", hpq.getProperty("stage"), "HenesysPQ transitions to defend on moon bunny summon");
+                hpq.close("test-end");
+            } finally {
+                worker.shutdownNow();
+            }
+        });
+
+        AbstractScriptManager.Api stubApi = new AbstractScriptManager.Api()
+                .method("getMapId", a -> 10003000L)
+                .method("getEventInstance", a -> null);
+        for (String id : Arrays.asList("800000", "800001", "800002", "800019", "800020", "800021")) {
+            AbstractScriptManager s = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, id, "cm", stubApi);
+            check(s != null && s.has("start"), "PQ NPC script loaded: " + id);
+        }
+        AbstractScriptManager portal = AbstractScriptManager.open(AbstractScriptManager.Kind.PORTAL, "PQ_01_nextstage_portal", "pi", stubApi);
+        check(portal != null && portal.has("enter"), "KPQ nextstage portal script loaded");
+        AbstractScriptManager box = AbstractScriptManager.open(AbstractScriptManager.Kind.ITEM, "consume_2430000", "cm", stubApi);
+        check(box != null && box.has("start"), "Companion's Magic Box script loaded");
+        for (int rid = 1000001; rid <= 1000012; rid++) {
+            AbstractScriptManager r = AbstractScriptManager.open(AbstractScriptManager.Kind.REACTOR, Integer.toString(rid), "rm", stubApi);
+            check(r != null && r.has("act"), "HPQ reactor script loaded: " + rid);
+        }
+    }
+
+    private static void writeXml(Path file, String content) throws IOException {
+        Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static int indexOf(byte[] haystack, byte[] needle) {
+        outer:
+        for (int i = 0; i <= haystack.length - needle.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) continue outer;
+            }
+            return i;
+        }
+        return -1;
+    }
+
+    @FunctionalInterface
+    private interface TempAction {
+        void run(Path root) throws Exception;
+    }
+
+    private static void withTempWzPath(String prefix, TempAction action) throws Exception {
+        Path tempRoot = Files.createTempDirectory(prefix);
+        String previous = System.getProperty("wzpath");
+        try {
+            System.setProperty("wzpath", tempRoot.toString());
+            action.run(tempRoot);
+        } finally {
+            if (previous == null) {
+                System.clearProperty("wzpath");
+            } else {
+                System.setProperty("wzpath", previous);
+            }
+            try (java.util.stream.Stream<Path> walk = Files.walk(tempRoot)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
+    }
+}
