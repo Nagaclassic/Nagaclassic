@@ -43,15 +43,25 @@ public final class NPCConversationManager extends AbstractScriptDialogue {
     private final AbstractScriptManager script;
 
     public NPCConversationManager(ClassicGameSession session, int npc, boolean remoteAdmin) throws Exception {
+        this(session, npc, AbstractScriptManager.Kind.NPC, Integer.toString(npc), remoteAdmin);
+    }
+
+    public NPCConversationManager(ClassicGameSession session, int npc, AbstractScriptManager.Kind kind, String scriptName, boolean remoteAdmin) throws Exception {
         super(session, npc);
         AbstractScriptManager.Api api = bindPrompts(PlayerScriptApi.create(session, this::dispose));
         api.method("getNpc", args -> npc);
         api.method("getNpcName", args -> server.life.MapleLifeFactory.getNPCName(npc));
-        if (npc == MapleAdminActions.NPC) {
+        api.method("openShop", args -> {
+            int shopId = args.length == 0 ? npc : (int) AbstractScriptManager.number(args, 0, 1, Integer.MAX_VALUE);
+            return session.getPlayer().openShop(shopId);
+        });
+        if (kind == AbstractScriptManager.Kind.NPC && npc == MapleAdminActions.NPC) {
             MapleAdminActions.bind(api, session, remoteAdmin);
         }
-        QuestConversationData.bind(api, npc, session);
-        script = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, Integer.toString(npc), "cm", api);
+        if (kind == AbstractScriptManager.Kind.NPC) {
+            QuestConversationData.bind(api, npc, session);
+        }
+        script = AbstractScriptManager.open(kind, scriptName, "cm", api);
     }
 
     public boolean exists() {

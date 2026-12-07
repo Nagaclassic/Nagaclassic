@@ -118,6 +118,64 @@ public final class MapleItemInformationProvider {
         return info != null && MapleDataTool.getValueInt(info, "quest", 0) != 0;
     }
 
+    /** Whether the item ID belongs to rechargeable projectiles (throwing stars or bullets). */
+    public boolean isRechargeable(int itemId) {
+        int cat = itemId / 10000;
+        return cat == 207 || cat == 233;
+    }
+
+    /** WZ sell price (info/price) for equipment or stackable items; 0 when missing. */
+    public int getPrice(int itemId) throws IOException {
+        if (itemId / 1000000 == 1) {
+            Map<String, String> info = getEquipInfoValues(client.inventory.ClassicEquipment.group(itemId), itemId);
+            String raw = info == null ? null : info.get("price");
+            if (raw == null || raw.trim().isEmpty()) {
+                return 0;
+            }
+            return Integer.parseInt(raw.trim());
+        }
+        MapleData item = getItemData(itemId);
+        MapleData info = item == null ? null : MapleDataTool.child(item, "info");
+        return info == null ? 0 : MapleDataTool.getValueInt(info, "price", 0);
+    }
+
+    /** WZ recharge unit price (info/unitPrice) for throwing stars and bullets; 0.0 when missing. */
+    public double getUnitPrice(int itemId) throws IOException {
+        MapleData item = getItemData(itemId);
+        MapleData info = item == null ? null : MapleDataTool.child(item, "info");
+        if (info == null) {
+            return 0.0;
+        }
+        String raw = MapleDataTool.getValueText(info, "unitPrice", "0");
+        return Double.parseDouble(raw);
+    }
+
+    /** Script metadata (spec/script + spec/npc) for scripted consumables such as reward boxes. */
+    public static final class ItemScript {
+        public final int npc;
+        public final String script;
+
+        ItemScript(int npc, String script) {
+            this.npc = npc;
+            this.script = script;
+        }
+    }
+
+    /** Returns spec/script & spec/npc for a USE item if scripted, else null. */
+    public ItemScript getItemScript(int itemId) throws IOException {
+        MapleData item = itemId / 1000000 == 2 ? getItemData(itemId) : null;
+        MapleData spec = item == null ? null : MapleDataTool.child(item, "spec");
+        if (spec == null) {
+            return null;
+        }
+        String script = MapleDataTool.getValueText(spec, "script", "");
+        if (script == null || script.trim().isEmpty()) {
+            return null;
+        }
+        int npc = MapleDataTool.getValueInt(spec, "npc", 900000);
+        return new ItemScript(npc, script.trim());
+    }
+
     /**
      * MoopleDEV isDropRestricted: info/tradeBlock or info/quest. Such an item disappears when its owner
      * drops it instead of landing on the field.

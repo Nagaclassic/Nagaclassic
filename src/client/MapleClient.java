@@ -60,6 +60,7 @@ public class MapleClient {
     private AbstractScriptDialogue cm;
     private int speakingNpc;
     private server.MapleStorage storage;
+    private server.MapleShop shop;
     private boolean fieldEntryEnabled;
     private String remoteAddress = "";
     private boolean transitionPending;
@@ -253,6 +254,20 @@ public class MapleClient {
         this.storage = storage;
     }
 
+    /** The NPC shop window opened last and not closed by the client, or null; guarded by the session lock. */
+    public server.MapleShop getShop() {
+        return shop;
+    }
+
+    public void setShop(server.MapleShop shop) {
+        this.shop = shop;
+    }
+
+    /** Session monitor shared across channel handlers. */
+    public Object getSessionLock() {
+        return gameSession != null ? gameSession : this;
+    }
+
     /** The logged-in character on the channel server, or null. */
     public MapleCharacter getPlayer() {
         return gameSession == null ? null : gameSession.getPlayer();
@@ -271,6 +286,8 @@ public class MapleClient {
      */
     public boolean disconnect() {
         if (!disconnected.compareAndSet(false, true)) return false;
+        setShop(null);
+        setStorage(null);
         Runnable close = disconnector;
         if (close != null) close.run();
         return true;

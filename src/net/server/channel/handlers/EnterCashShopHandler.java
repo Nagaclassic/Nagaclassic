@@ -18,6 +18,8 @@ public final class EnterCashShopHandler extends AbstractMaplePacketHandler {
             requireAvailable(slea, 5);
             slea.readInt();
             readBoolean(slea);
+            c.setShop(null);
+            c.setStorage(null);
             s.enterCashShop();
             return true;
         });

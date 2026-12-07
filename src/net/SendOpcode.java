@@ -85,7 +85,12 @@ public enum SendOpcode implements Opcode {
     CASH_BALANCE,
     CASH_SHOP_RESULT,
     CHARACTER_CREATION_OPENED,
-    KEYMAP;
+    KEYMAP,
+    OPEN_NPC_SHOP,
+    CONFIRM_SHOP_TRANSACTION,
+    REACTOR_CHANGE_STATE,
+    REACTOR_ENTER_FIELD,
+    REACTOR_LEAVE_FIELD;
 
     private static final OpcodeTable TABLE = OpcodeTable.load("send", values());
 

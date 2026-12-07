@@ -80,7 +80,9 @@ public enum RecvOpcode implements Opcode {
     USE_RETURN_SCROLL,
     CHANGE_KEYMAP,
     QUICKSLOT_CHANGE,
-    CHAR_SELECT;
+    CHAR_SELECT,
+    NPC_SHOP_ACTION,
+    REACTOR_HIT;
 
     private static final OpcodeTable TABLE = OpcodeTable.load("recv", values());
 

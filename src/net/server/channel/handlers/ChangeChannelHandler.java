@@ -26,6 +26,8 @@ public final class ChangeChannelHandler extends AbstractMaplePacketHandler {
                 if (s.isInCashShop() || channel >= ClassicLogin.channelCount() || version != ServerConstants.VERSION) {
                     throw new IOException("Unexpected channel switch");
                 }
+                c.setShop(null);
+                c.setStorage(null);
                 s.changeChannel(channel);
             }
             return true;

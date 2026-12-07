@@ -278,6 +278,55 @@ public final class ItemStore {
         return Collections.unmodifiableList(changes);
     }
 
+    /** Allocates a dedicated free slot for one stack (e.g. a newly bought throwing star set). */
+    public static Change addDedicatedSlot(Connection connection, long accountId, long characterId, int itemId, int quantity, Rules rules) throws SQLException {
+        MapleInventoryType type = typeOf(itemId);
+        if (type == null || quantity <= 0) {
+            throw new IllegalArgumentException("Not a stackable item grant: " + itemId + " x" + quantity);
+        }
+        lockCharacter(connection, characterId);
+        boolean[] occupied = new boolean[CAPACITY + 1];
+        for (Stack stack : stacks(connection, characterId, true)) {
+            if (stack.type == type) {
+                occupied[stack.slot] = true;
+            }
+        }
+        for (int slot = 1; slot <= CAPACITY; slot++) {
+            if (!occupied[slot] && !rules.reserved(connection, characterId, type, slot)) {
+                insert(connection, accountId, characterId, type, slot, itemId, quantity);
+                return new Change(Change.Kind.ADD, type, slot, itemId, quantity);
+            }
+        }
+        throw new FullInventoryException(type);
+    }
+
+    /** Updates the quantity of one existing stackable slot (e.g. recharging throwing stars). */
+    public static Change setSlotQuantity(Connection connection, long characterId, MapleInventoryType type, int slot, int itemId, int quantity) throws SQLException {
+        if (quantity < 0) {
+            throw new IllegalArgumentException("Invalid slot quantity");
+        }
+        lockCharacter(connection, characterId);
+        for (Stack stack : stacks(connection, characterId, true)) {
+            if (stack.type == type && stack.slot == slot && stack.itemId == itemId) {
+                setQuantity(connection, stack.id, quantity);
+                return new Change(Change.Kind.QUANTITY, type, slot, itemId, quantity);
+            }
+        }
+        return null;
+    }
+
+    /** Deletes an entire stackable slot regardless of quantity (e.g. selling a throwing star stack). */
+    public static Stack deleteSlot(Connection connection, long characterId, MapleInventoryType type, int slot, int itemId) throws SQLException {
+        lockCharacter(connection, characterId);
+        for (Stack stack : stacks(connection, characterId, true)) {
+            if (stack.type == type && stack.slot == slot && stack.itemId == itemId) {
+                delete(connection, stack.id);
+                return stack;
+            }
+        }
+        return null;
+    }
+
     /**
      * MoopleDEV removeFromSlot: takes quantity of the item in exactly this slot. Returns null (nothing
      * written) when the slot holds another item or too few.

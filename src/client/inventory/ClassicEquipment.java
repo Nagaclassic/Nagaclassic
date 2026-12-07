@@ -66,7 +66,7 @@ public final class ClassicEquipment {
     }
 
     /** The Character.wz folder of an equipment item. */
-    static String group(int itemId) throws IOException {
+    public static String group(int itemId) throws IOException {
         switch (itemId / 10000) {
             case 100: return "Cap";
             case 101:

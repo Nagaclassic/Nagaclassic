@@ -191,6 +191,23 @@ public class MapleCharacter implements MapleMapObject {
         return true;
     }
 
+    /** Grants EXP atomically and sends STAT_CHANGED + EXP chat notice. */
+    public void gainExp(long amount) throws Exception {
+        if (amount <= 0) {
+            return;
+        }
+        int prevLevel = record.level;
+        GameRuntimeStore.Snapshot after = tools.DatabaseConnection.inOptionalTransaction(c -> {
+            GameRuntimeStore.addExperience(c, record.id, amount);
+            return GameRuntimeStore.read(c, record.id);
+        });
+        if (after != null) {
+            reloadRecord();
+            announce(tools.packets.StatPackets.experienceProgress(after, after.level > prevLevel), "local_exp_gain");
+            announce(tools.packets.StatPackets.experienceGained(amount), "local_exp_notice");
+        }
+    }
+
     /** Sets one stat to a value (MoopleDEV setLevel, setStr, ... + updateSingleStat): commits, then tells the client. */
     public void updateStat(GameRuntimeStore.Column column, long value) throws Exception {
         net.server.channel.ClassicGameSession session = client.getGameSession();
@@ -484,7 +501,21 @@ public class MapleCharacter implements MapleMapObject {
     }
 
     public void changeMap(long mapid, int portal) throws Exception {
+        if (client != null) {
+            client.setShop(null);
+            client.setStorage(null);
+        }
         client.getGameSession().warp(mapid, portal);
+    }
+
+    /** Opens an NPC shop by shop ID and binds it to this client. */
+    public boolean openShop(int shopId) throws IOException {
+        server.MapleShop shop = server.MapleShopFactory.getInstance().getShop(shopId);
+        if (shop == null || client == null) {
+            return false;
+        }
+        shop.sendShop(client);
+        return true;
     }
 
     /** The map the character is on, or null while changing maps or in the Cash Shop. */
@@ -493,6 +524,10 @@ public class MapleCharacter implements MapleMapObject {
     }
 
     public void setMap(MapleMap map) {
+        if (this.map != null && this.map != map && client != null) {
+            client.setShop(null);
+            client.setStorage(null);
+        }
         this.map = map;
     }
 
@@ -653,6 +688,10 @@ public class MapleCharacter implements MapleMapObject {
      * later buff (a delayed party buff) is accepted.
      */
     public void cancelAllBuffs() {
+        if (client != null) {
+            client.setShop(null);
+            client.setStorage(null);
+        }
         synchronized (effectLock) {
             effectsClosed = true;
             for (BuffHolder holder : effects.values()) {
