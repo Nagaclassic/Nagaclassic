@@ -446,6 +446,25 @@ public class MapleMap {
         }
     }
 
+    /** Live monster on this map for server-side listeners (EventInstanceManager). */
+    public MapleMonster getMonsterObject(long objectId) {
+        synchronized (lifeLock) {
+            return monsters.get(objectId);
+        }
+    }
+
+    /** First living monster matching templateId on this map, or null. */
+    public MapleMonster findMonsterById(int templateId) {
+        synchronized (lifeLock) {
+            for (MapleMonster monster : monsters.values()) {
+                if (monster.getId() == templateId && monster.getHp() > 0) {
+                    return monster;
+                }
+            }
+            return null;
+        }
+    }
+
     /** Mob.wz stats of a living monster, or null. */
     public server.life.MapleMonsterStats getMonsterStats(long objectId) {
         synchronized (lifeLock) {

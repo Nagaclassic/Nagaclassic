@@ -39,17 +39,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.RecvOpcode;
 import net.SendOpcode;
+import net.server.channel.Channel;
 import scripting.AbstractScriptManager;
 import scripting.event.EventInstanceManager;
 import server.MapleInventoryManipulator;
 import server.MapleItemInformationProvider;
 import server.MapleShop;
 import server.MapleShopItem;
+import server.life.MapleMonster;
+import server.life.MonsterListener;
 import server.maps.ClassicMaps;
+import server.maps.MapleMap;
 import server.maps.MapleReactor;
 import server.maps.MapleReactorFactory;
 import server.maps.MapleReactorStats;
@@ -371,6 +376,14 @@ public final class ShopAndPqTest {
                     + "  <imgdir name=\"info\"><int name=\"returnMap\" value=\"80003000\"/><int name=\"forcedReturn\" value=\"80003300\"/></imgdir>\n"
                     + "  <imgdir name=\"portal\"><imgdir name=\"0\"><string name=\"pn\" value=\"sp\"/><int name=\"pt\" value=\"0\"/><int name=\"tm\" value=\"999999999\"/><string name=\"tn\" value=\"\"/><int name=\"x\" value=\"0\"/><int name=\"y\" value=\"0\"/></imgdir></imgdir>\n"
                     + "</imgdir>\n");
+            Path mobDir = root.resolve("Mob.wz");
+            Files.createDirectories(mobDir);
+            writeXml(mobDir.resolve("0800019.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0800019.img\">\n"
+                    + "  <imgdir name=\"info\"><int name=\"level\" value=\"30\"/><int name=\"maxHP\" value=\"5000\"/><int name=\"maxMP\" value=\"200\"/><int name=\"exp\" value=\"0\"/><int name=\"damagedByMob\" value=\"1\"/><int name=\"dropItemPeriod\" value=\"6\"/></imgdir>\n"
+                    + "  <imgdir name=\"stand\"/>\n"
+                    + "</imgdir>\n");
 
             ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
             try {
@@ -401,6 +414,35 @@ public final class ShopAndPqTest {
                 for (int i = 1; i <= 4; i++) {
                     checkEquals(80000000L, warpedMap.get("Player" + i), "Player" + i + " warped to KPQ Stage 1");
                 }
+                MapleMap map = Channel.getInstance(0).getMapFactory().getMap(80003000);
+                long oid = map.spawnTempMonster(800019, -183, -433);
+                MapleMonster mob = map.getMonsterObject(oid);
+                check(mob != null && kpq.isMonsterAlive(mob), "Spawned Moon Bunny is alive");
+                checkEquals(-183, kpq.getMonsterPosition(mob).x, "Monster position X matches");
+                checkEquals(-433, kpq.getMonsterPosition(mob).y, "Monster position Y matches");
+                mob.setPosition(new Point(-100, -400));
+                checkEquals(-100, kpq.getMonsterPosition(mob).x, "Monster position updates dynamically");
+                long[] listenerCounts = { 0, 0 };
+                mob.addListener(new MonsterListener() {
+                    @Override
+                    public void monsterDamaged(MapleMonster m, long attackerId, long dmg) {
+                        listenerCounts[0] += dmg;
+                    }
+
+                    @Override
+                    public void monsterKilled(MapleMonster m, long killerId) {
+                        listenerCounts[1]++;
+                    }
+                });
+                kpq.registerMonster(mob);
+                mob.damage(250);
+                checkEquals(250L, listenerCounts[0], "MonsterListener receives damage");
+                check(kpq.isMonsterAlive(mob), "Monster stays alive above 0 HP");
+                mob.damage(5000);
+                checkEquals(1L, listenerCounts[1], "MonsterListener fires monsterKilled on lethal damage");
+                check(!kpq.isMonsterAlive(mob), "isMonsterAlive becomes false after death");
+                worker.submit(() -> null).get(2, TimeUnit.SECONDS);
+                check(!kpq.isClosed(), "Event without monsterKilled callback stays open cleanly");
                 kpq.close("test-end");
 
                 warpedMap.clear();

@@ -55,6 +55,7 @@ public final class MapleMonster implements MapleMapObject {
     // Like MoopleDEV's AttackerEntry: party at hit time, or the individual solo attacker.
     // All writes are protected by MapleMap's life lock.
     private final java.util.Map<Long, java.util.Map<Long, Long>> attackers = new java.util.LinkedHashMap<>();
+    private final List<MonsterListener> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public static final class AttackerEntry {
         public final int partyId;
@@ -146,6 +147,16 @@ public final class MapleMonster implements MapleMapObject {
         return stats.maxHp;
     }
 
+    public void addListener(MonsterListener listener) {
+        if (listener != null && !listeners.contains(listener)) {
+            listeners.add(listener);
+        }
+    }
+
+    public void removeListener(MonsterListener listener) {
+        listeners.remove(listener);
+    }
+
     /** MoopleDEV damage: removes up to the remaining HP and returns what was applied. */
     public long damage(long amount) {
         return damage(0, 0, amount);
@@ -158,6 +169,16 @@ public final class MapleMonster implements MapleMapObject {
             attackers.computeIfAbsent(group, key -> new java.util.LinkedHashMap<>()).merge(characterId, applied, Math::addExact);
         }
         hp -= applied;
+        if (applied > 0) {
+            for (MonsterListener listener : listeners) {
+                listener.monsterDamaged(this, characterId, applied);
+            }
+            if (hp <= 0) {
+                for (MonsterListener listener : listeners) {
+                    listener.monsterKilled(this, characterId);
+                }
+            }
+        }
         return applied;
     }
 

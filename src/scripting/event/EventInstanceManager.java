@@ -27,6 +27,7 @@
 // Credits: NagasakiGG
 package scripting.event;
 
+import java.awt.Point;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,7 +39,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import jdk.nashorn.api.scripting.AbstractJSObject;
+import jdk.nashorn.api.scripting.JSObject;
 import scripting.AbstractScriptManager;
+import server.life.MapleMonster;
+import server.life.MonsterListener;
 
 /**
  * One JS event/PQ instance. Its owner serializes all calls on the supplied worker.
@@ -74,10 +79,22 @@ public final class EventInstanceManager {
     private final Map<Long, Member> members = new LinkedHashMap<>();
     private final Map<String, String> properties = new ConcurrentHashMap<>();
     private final Map<String, ScheduledFuture<?>> schedules = new LinkedHashMap<>();
+    private final Map<Long, TrackedMonster> registeredMonsters = new ConcurrentHashMap<>();
+    private final Map<Long, MapleMonster> knownMonsters = new ConcurrentHashMap<>();
     private AbstractScriptManager.Api sharedApi;
     private AbstractScriptManager script;
     private ScheduledFuture<?> timeout;
     private boolean closed, opened;
+
+    private static final class TrackedMonster {
+        final MapleMonster monster;
+        final MonsterListener listener;
+
+        TrackedMonster(MapleMonster monster, MonsterListener listener) {
+            this.monster = monster;
+            this.listener = listener;
+        }
+    }
 
     public EventInstanceManager(AbstractScriptManager.Kind kind, String name, List<? extends Member> party, int channel, ScheduledExecutorService worker, Consumer<EventInstanceManager> cleanup) {
         if (kind != AbstractScriptManager.Kind.EVENT) {
@@ -194,6 +211,11 @@ public final class EventInstanceManager {
             scheduled.cancel(false);
         }
         schedules.clear();
+        for (TrackedMonster entry : registeredMonsters.values()) {
+            entry.monster.removeListener(entry.listener);
+        }
+        registeredMonsters.clear();
+        knownMonsters.clear();
         try {
             if (script != null && script.has("finished")) {
                 script.call("finished", reason);
@@ -308,11 +330,37 @@ public final class EventInstanceManager {
         });
         api.method("spawnMonster", args -> {
             server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
-            if (m == null) return 0L;
-            return m.spawnTempMonster(
+            if (m == null) return null;
+            long oid = m.spawnTempMonster(
                     (int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE),
                     (int) AbstractScriptManager.number(args, 2, -32768, 32767),
                     (int) AbstractScriptManager.number(args, 3, -32768, 32767));
+            MapleMonster mob = oid <= 0 ? null : m.getMonsterObject(oid);
+            if (mob == null) return null;
+            knownMonsters.put(mob.getMapObjectId(), mob);
+            return mobApi(mob);
+        });
+        api.method("findMonster", args -> {
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            if (m == null) return null;
+            MapleMonster mob = m.findMonsterById((int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE));
+            if (mob == null) return null;
+            knownMonsters.put(mob.getMapObjectId(), mob);
+            return mobApi(mob);
+        });
+        api.method("registerMonster", args -> {
+            MapleMonster mob = args.length > 0 ? resolveMonster(args[0]) : null;
+            if (mob != null) registerMonster(mob);
+            return null;
+        });
+        api.method("getMonsterPosition", args -> {
+            MapleMonster mob = args.length > 0 ? resolveMonster(args[0]) : null;
+            Point pos = getMonsterPosition(mob);
+            return pos == null ? null : positionApi(pos);
+        });
+        api.method("isMonsterAlive", args -> {
+            MapleMonster mob = args.length > 0 ? resolveMonster(args[0]) : null;
+            return isMonsterAlive(mob);
         });
         api.method("clearDrops", args -> {
             server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
@@ -351,6 +399,100 @@ public final class EventInstanceManager {
             return null;
         });
         return api;
+    }
+
+    /** Registers a monster with this event so its death invokes {@code monsterKilled(eim, mob)}. */
+    public void registerMonster(MapleMonster monster) {
+        if (monster == null || closed) {
+            return;
+        }
+        knownMonsters.put(monster.getMapObjectId(), monster);
+        MonsterListener listener = new MonsterListener() {
+            @Override
+            public void monsterKilled(MapleMonster killed, long killerId) {
+                worker.execute(() -> handleMonsterKilled(killed));
+            }
+        };
+        if (registeredMonsters.putIfAbsent(monster.getMapObjectId(), new TrackedMonster(monster, listener)) == null) {
+            monster.addListener(listener);
+        }
+    }
+
+    /** Current position of a monster, or null if unavailable. */
+    public Point getMonsterPosition(MapleMonster monster) {
+        return monster == null ? null : monster.getPosition();
+    }
+
+    /** Whether the monster exists and still has positive HP. */
+    public boolean isMonsterAlive(MapleMonster monster) {
+        return monster != null && monster.getHp() > 0;
+    }
+
+    private void handleMonsterKilled(MapleMonster killed) {
+        TrackedMonster tracked = registeredMonsters.remove(killed.getMapObjectId());
+        if (tracked != null) {
+            killed.removeListener(tracked.listener);
+        }
+        if (!closed && script != null && script.has("monsterKilled")) {
+            callback("monsterKilled", getEventApi(), mobApi(killed));
+        }
+    }
+
+    private MapleMonster resolveMonster(Object arg) {
+        if (arg instanceof MapleMonster) {
+            return (MapleMonster) arg;
+        }
+        long oid = 0;
+        if (arg instanceof Number) {
+            oid = ((Number) arg).longValue();
+        } else if (arg instanceof JSObject) {
+            Object member = ((JSObject) arg).getMember("getObjectId");
+            if (member instanceof JSObject && ((JSObject) member).isFunction()) {
+                Object value = ((JSObject) member).call(arg);
+                if (value instanceof Number) oid = ((Number) value).longValue();
+            } else if (member instanceof Number) {
+                oid = ((Number) member).longValue();
+            }
+        }
+        if (oid <= 0) {
+            return null;
+        }
+        MapleMonster mob = knownMonsters.get(oid);
+        if (mob != null) {
+            return mob;
+        }
+        TrackedMonster tracked = registeredMonsters.get(oid);
+        return tracked == null ? null : tracked.monster;
+    }
+
+    private AbstractScriptManager.Api mobApi(MapleMonster monster) {
+        return new AbstractScriptManager.Api()
+                .method("getObjectId", a -> monster.getMapObjectId())
+                .method("getId", a -> monster.getId())
+                .method("getHp", a -> monster.getHp())
+                .method("getMaxHp", a -> monster.getMaxHp())
+                .method("getX", a -> monster.getPosition().x)
+                .method("getY", a -> monster.getPosition().y)
+                .method("getPosition", a -> positionApi(monster.getPosition()));
+    }
+
+    private static AbstractJSObject positionApi(Point pos) {
+        AbstractScriptManager.Api methods = new AbstractScriptManager.Api()
+                .method("getX", a -> pos.x)
+                .method("getY", a -> pos.y);
+        return new AbstractJSObject() {
+            @Override
+            public boolean hasMember(String name) {
+                return "x".equals(name) || "y".equals(name) || methods.hasMember(name);
+            }
+
+            @Override
+            public Object getMember(String name) {
+                if ("x".equals(name)) return pos.x;
+                if ("y".equals(name)) return pos.y;
+                return methods.getMember(name);
+            }
+        };
     }
 
     private server.maps.MapleMap mapAt(long mapId) throws Exception {
