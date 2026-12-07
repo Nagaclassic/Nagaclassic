@@ -23,6 +23,7 @@ import net.server.world.MapleParty;
 import server.life.MapleMonster;
 import server.life.MapleMonster.PartyExperience;
 import server.life.MapleMonster.PartyExperience.Member;
+import tools.DatabaseConnection;
 import server.life.MapleMonster.PartyExperience.Share;
 import server.life.MapleMonsterStats;
 import server.life.MonsterSnapshot;
@@ -234,6 +235,7 @@ public final class PartyExperienceTest {
             check(new ArrayList<>(rewards.keySet()).equals(Arrays.asList(1L, 2L)), "Reward lock order");
             check(rewards.get(1L).experience == 132 && rewards.get(2L).experience == 88, "EXP rate applied once after formula");
             check(Collections.frequency(current[0].log, "COMMIT") == 1 && !current[0].log.contains("ROLLBACK"), "One commit for the whole kill");
+            DatabaseConnection.closePool();
             current[0] = rewardDatabase().rowsFor("SELECT c.level", 2L);
             try {
                 MapleMonster.giveExpToParty(100100, shares);
@@ -243,6 +245,7 @@ public final class PartyExperienceTest {
                 check(current[0].log.stream().anyMatch(line -> line.startsWith("UPDATE ")), "Failure must occur after first recipient's update");
             }
         } finally {
+            DatabaseConnection.closePool();
             ServerConstants.DB_URL = oldUrl;
             ServerConstants.EXP_RATE = oldRate;
             DriverManager.deregisterDriver(driver);

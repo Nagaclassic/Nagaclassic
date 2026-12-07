@@ -22,48 +22,34 @@
 // Credits: NagasakiGG
 package tools;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import constants.ServerConstants;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
-import java.util.Deque;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Shared JDBC access with cached configuration and bounded idle connection pooling.
- * Callers still own and close their returned {@link Connection} instances.
+ * Shared JDBC access backed by HikariCP connection pooling. Callers own and close their connections.
  */
 public final class DatabaseConnection {
 
     public static final String DATABASE_NAME = "nagaclassic_mscw";
     public static final int RETURN_GENERATED_KEYS = Statement.RETURN_GENERATED_KEYS;
-    private static final int MAX_IDLE_CONNECTIONS = 16;
-    private static final Deque<Connection> IDLE_POOL = new ConcurrentLinkedDeque<>();
-    private static final Object CONFIG_LOCK = new Object();
+    private static final Object POOL_LOCK = new Object();
     private static volatile boolean driverLoaded;
-    private static volatile boolean shuttingDown;
+    private static volatile HikariDataSource dataSource;
     private static volatile ResolvedConfig cachedConfig;
-
-    static {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            shuttingDown = true;
-            closePool();
-        }, "db-pool-shutdown"));
-    }
 
     private DatabaseConnection() {
     }
@@ -73,85 +59,131 @@ public final class DatabaseConnection {
         final String url;
         final String user;
         final String password;
+        final int maxPoolSize;
+        final int minIdle;
+        final long connectionTimeoutMs;
+        final long idleTimeoutMs;
+        final long maxLifetimeMs;
 
-        ResolvedConfig(String sourceKey, String url, String user, String password) {
+        ResolvedConfig(
+                String sourceKey,
+                String url,
+                String user,
+                String password,
+                int maxPoolSize,
+                int minIdle,
+                long connectionTimeoutMs,
+                long idleTimeoutMs,
+                long maxLifetimeMs) {
             this.sourceKey = sourceKey;
             this.url = url;
             this.user = user;
             this.password = password;
+            this.maxPoolSize = maxPoolSize;
+            this.minIdle = minIdle;
+            this.connectionTimeoutMs = connectionTimeoutMs;
+            this.idleTimeoutMs = idleTimeoutMs;
+            this.maxLifetimeMs = maxLifetimeMs;
         }
 
-        boolean sameTarget(ResolvedConfig other) {
+        boolean samePoolSettings(ResolvedConfig other) {
             return other != null
                     && Objects.equals(url, other.url)
                     && Objects.equals(user, other.user)
-                    && Objects.equals(password, other.password);
+                    && Objects.equals(password, other.password)
+                    && maxPoolSize == other.maxPoolSize
+                    && minIdle == other.minIdle
+                    && connectionTimeoutMs == other.connectionTimeoutMs
+                    && idleTimeoutMs == other.idleTimeoutMs
+                    && maxLifetimeMs == other.maxLifetimeMs;
         }
     }
 
     public static Connection getConnection() throws SQLException {
-        ResolvedConfig config = resolveConfig();
-        while (true) {
-            Connection pooled = IDLE_POOL.pollFirst();
-            if (pooled == null) {
-                break;
-            }
-            if (isUsable(pooled)) {
-                return wrapPooled(pooled, config);
-            }
-            closeQuietly(pooled);
-        }
-        Connection raw = DriverManager.getConnection(config.url, config.user, config.password);
-        return wrapPooled(raw, config);
+        return getPool().getConnection();
     }
 
-    private static ResolvedConfig resolveConfig() throws SQLException {
+    private static HikariDataSource getPool() throws SQLException {
         String sourceKey = configSourceKey();
-        ResolvedConfig current = cachedConfig;
-        if (current != null && current.sourceKey.equals(sourceKey)) {
-            return current;
+        HikariDataSource currentPool = dataSource;
+        ResolvedConfig currentConfig = cachedConfig;
+        if (currentPool != null && !currentPool.isClosed()
+                && currentConfig != null && currentConfig.sourceKey.equals(sourceKey)) {
+            return currentPool;
         }
-        synchronized (CONFIG_LOCK) {
+        synchronized (POOL_LOCK) {
             sourceKey = configSourceKey();
-            current = cachedConfig;
-            if (current != null && current.sourceKey.equals(sourceKey)) {
-                return current;
+            currentPool = dataSource;
+            currentConfig = cachedConfig;
+            if (currentPool != null && !currentPool.isClosed()
+                    && currentConfig != null && currentConfig.sourceKey.equals(sourceKey)) {
+                return currentPool;
             }
-            try {
-                if (!driverLoaded) {
-                    Class.forName("com.mysql.cj.jdbc.Driver");
-                    driverLoaded = true;
-                }
-                ServerConstants.load();
-                Properties privateSettings = new Properties();
-                Path file = getPrivatePath("database.properties");
-                if (Files.isRegularFile(file)) {
-                    try (InputStream input = Files.newInputStream(file)) {
-                        privateSettings.load(input);
-                    }
-                }
-                Properties props = ServerConstants.getProperties();
-                String url = firstNonEmpty(props.getProperty("db_url"), privateSettings.getProperty("jdbc.url"), ServerConstants.DB_URL);
-                String user = firstNonEmpty(props.getProperty("db_user"), privateSettings.getProperty("jdbc.user"), ServerConstants.DB_USER);
-                String password = props.getProperty("db_pass");
-                if (password == null || password.isEmpty()) {
-                    password = privateSettings.getProperty("jdbc.password");
-                }
-                if (password == null || password.isEmpty()) {
-                    password = ServerConstants.DB_PASS;
-                }
-                if (url == null || user == null) {
-                    throw new SQLException("Configure ServerConstants DB constants, server.properties or database.properties");
-                }
-                ResolvedConfig resolved = new ResolvedConfig(sourceKey, url, user, password == null ? "" : password);
-                if (current != null && !current.sameTarget(resolved)) {
-                    drainPool();
-                }
+            ResolvedConfig resolved = resolveConfig(sourceKey);
+            if (currentPool != null && !currentPool.isClosed() && resolved.samePoolSettings(currentConfig)) {
                 cachedConfig = resolved;
-                return resolved;
-            } catch (IOException | ClassNotFoundException failure) {
-                throw new SQLException("Cannot load the database configuration or JDBC driver", failure);
+                return currentPool;
             }
+            if (currentPool != null) {
+                currentPool.close();
+            }
+            HikariConfig config = new HikariConfig();
+            config.setPoolName("nagaclassic-pool");
+            config.setJdbcUrl(resolved.url);
+            config.setUsername(resolved.user);
+            config.setPassword(resolved.password);
+            config.setMaximumPoolSize(resolved.maxPoolSize);
+            config.setMinimumIdle(resolved.minIdle);
+            config.setConnectionTimeout(resolved.connectionTimeoutMs);
+            config.setIdleTimeout(resolved.idleTimeoutMs);
+            config.setMaxLifetime(resolved.maxLifetimeMs);
+            config.setAutoCommit(true);
+            HikariDataSource created = new HikariDataSource(config);
+            cachedConfig = resolved;
+            dataSource = created;
+            return created;
+        }
+    }
+
+    private static ResolvedConfig resolveConfig(String sourceKey) throws SQLException {
+        try {
+            if (!driverLoaded) {
+                Class.forName("com.mysql.cj.jdbc.Driver");
+                driverLoaded = true;
+            }
+            ServerConstants.load();
+            Properties privateSettings = new Properties();
+            Path file = getPrivatePath("database.properties");
+            if (Files.isRegularFile(file)) {
+                try (InputStream input = Files.newInputStream(file)) {
+                    privateSettings.load(input);
+                }
+            }
+            Properties props = ServerConstants.getProperties();
+            String url = firstNonEmpty(props.getProperty("db_url"), privateSettings.getProperty("jdbc.url"), ServerConstants.DB_URL);
+            String user = firstNonEmpty(props.getProperty("db_user"), privateSettings.getProperty("jdbc.user"), ServerConstants.DB_USER);
+            String password = props.getProperty("db_pass");
+            if (password == null || password.isEmpty()) {
+                password = privateSettings.getProperty("jdbc.password");
+            }
+            if (password == null || password.isEmpty()) {
+                password = ServerConstants.DB_PASS;
+            }
+            if (url == null || user == null) {
+                throw new SQLException("Configure ServerConstants DB constants, server.properties or database.properties");
+            }
+            return new ResolvedConfig(
+                    sourceKey,
+                    url,
+                    user,
+                    password == null ? "" : password,
+                    ServerConstants.DB_POOL_MAX_SIZE,
+                    Math.min(ServerConstants.DB_POOL_MIN_IDLE, ServerConstants.DB_POOL_MAX_SIZE),
+                    ServerConstants.DB_POOL_CONNECTION_TIMEOUT_MS,
+                    ServerConstants.DB_POOL_IDLE_TIMEOUT_MS,
+                    ServerConstants.DB_POOL_MAX_LIFETIME_MS);
+        } catch (IOException | ClassNotFoundException failure) {
+            throw new SQLException("Cannot load the database configuration or JDBC driver", failure);
         }
     }
 
@@ -160,109 +192,23 @@ public final class DatabaseConnection {
                 + "|" + Objects.toString(System.getenv("MSCWP_SECRET_CONFIG_DIR"), "")
                 + "|" + Objects.toString(ServerConstants.DB_URL, "")
                 + "|" + Objects.toString(ServerConstants.DB_USER, "")
-                + "|" + Objects.toString(ServerConstants.DB_PASS, "");
+                + "|" + Objects.toString(ServerConstants.DB_PASS, "")
+                + "|" + ServerConstants.DB_POOL_MAX_SIZE
+                + "|" + ServerConstants.DB_POOL_MIN_IDLE
+                + "|" + ServerConstants.DB_POOL_CONNECTION_TIMEOUT_MS
+                + "|" + ServerConstants.DB_POOL_IDLE_TIMEOUT_MS
+                + "|" + ServerConstants.DB_POOL_MAX_LIFETIME_MS;
     }
 
-    private static Connection wrapPooled(Connection raw, ResolvedConfig config) {
-        AtomicBoolean closed = new AtomicBoolean(false);
-        int[] savedIsolation = new int[] { Integer.MIN_VALUE };
-        boolean[] uncommittedTx = new boolean[] { false };
-        return (Connection) Proxy.newProxyInstance(
-                DatabaseConnection.class.getClassLoader(),
-                new Class<?>[] { Connection.class },
-                (proxy, method, args) -> {
-                    String name = method.getName();
-                    if ("equals".equals(name)) {
-                        return args != null && args.length == 1 && proxy == args[0];
-                    }
-                    if ("hashCode".equals(name)) {
-                        return System.identityHashCode(proxy);
-                    }
-                    if ("toString".equals(name)) {
-                        return "PooledConnection(" + raw + ")";
-                    }
-                    if ("isClosed".equals(name)) {
-                        return closed.get() || raw.isClosed();
-                    }
-                    if ("close".equals(name)) {
-                        if (closed.compareAndSet(false, true)) {
-                            releaseConnection(raw, config, uncommittedTx[0], savedIsolation[0]);
-                        }
-                        return null;
-                    }
-                    if (closed.get()) {
-                        throw new SQLException("Connection is closed");
-                    }
-                    if ("setTransactionIsolation".equals(name) && args != null && args.length == 1
-                            && args[0] instanceof Integer && savedIsolation[0] == Integer.MIN_VALUE) {
-                        savedIsolation[0] = raw.getTransactionIsolation();
-                    } else if ("setAutoCommit".equals(name) && args != null && args.length == 1 && args[0] instanceof Boolean) {
-                        uncommittedTx[0] = !((Boolean) args[0]);
-                    } else if ("commit".equals(name) || "rollback".equals(name) && (args == null || args.length == 0)) {
-                        uncommittedTx[0] = false;
-                    }
-                    try {
-                        return method.invoke(raw, args);
-                    } catch (InvocationTargetException failure) {
-                        throw failure.getTargetException();
-                    }
-                });
-    }
-
-    private static void releaseConnection(Connection raw, ResolvedConfig config, boolean uncommittedTx, int savedIsolation) {
-        if (shuttingDown || !config.sameTarget(cachedConfig) || IDLE_POOL.size() >= MAX_IDLE_CONNECTIONS) {
-            closeQuietly(raw);
-            return;
-        }
-        try {
-            if (raw.isClosed()) {
-                return;
-            }
-            if (uncommittedTx) {
-                raw.rollback();
-            }
-            if (uncommittedTx || !raw.getAutoCommit()) {
-                raw.setAutoCommit(true);
-            }
-            if (savedIsolation != Integer.MIN_VALUE) {
-                raw.setTransactionIsolation(savedIsolation);
-            }
-            raw.clearWarnings();
-        } catch (SQLException ignored) {
-            closeQuietly(raw);
-            return;
-        }
-        if (shuttingDown || !config.sameTarget(cachedConfig) || IDLE_POOL.size() >= MAX_IDLE_CONNECTIONS) {
-            closeQuietly(raw);
-        } else {
-            IDLE_POOL.offerFirst(raw);
-        }
-    }
-
-    private static boolean isUsable(Connection connection) {
-        try {
-            return !connection.isClosed() && connection.isValid(1);
-        } catch (SQLException ignored) {
-            return false;
-        }
-    }
-
-    private static void drainPool() {
-        Connection pooled;
-        while ((pooled = IDLE_POOL.pollFirst()) != null) {
-            closeQuietly(pooled);
-        }
-    }
-
-    /** Closes all idle pooled connections. */
+    /** Closes the active HikariCP connection pool. */
     public static void closePool() {
-        drainPool();
-    }
-
-    private static void closeQuietly(Connection connection) {
-        try {
-            connection.close();
-        } catch (SQLException ignored) {
+        synchronized (POOL_LOCK) {
+            HikariDataSource pool = dataSource;
+            dataSource = null;
+            cachedConfig = null;
+            if (pool != null) {
+                pool.close();
+            }
         }
     }
 

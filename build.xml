@@ -20,7 +20,7 @@
     <target name="jar" depends="compile" description="Build dist/nagaclassic.jar and its JDBC dependency">
         <mkdir dir="${dist.dir}/lib"/>
         <jar destfile="${build.dir}/nagaclassic.jar" basedir="${classes.dir}" manifest="manifest.mf"/>
-        <copy file="lib/mysql-connector-j-8.4.0.jar" todir="${dist.dir}/lib"/>
+        <copy todir="${dist.dir}/lib"><fileset dir="lib" includes="*.jar,*.txt"/></copy>
         <copy file="${build.dir}/nagaclassic.jar" todir="${dist.dir}"/>
     </target>
 

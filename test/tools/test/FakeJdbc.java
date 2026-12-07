@@ -55,12 +55,22 @@ final class FakeJdbc {
 
     Connection connection() {
         Connection[] self = new Connection[1];
+        boolean[] autoCommit = { false };
+        int[] isolation = { Connection.TRANSACTION_REPEATABLE_READ };
         self[0] = (Connection) Proxy.newProxyInstance(FakeJdbc.class.getClassLoader(), new Class<?>[] { Connection.class }, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "prepareStatement":
                     return statement(self[0], (String) args[0]);
                 case "getAutoCommit":
-                    return false;
+                    return autoCommit[0];
+                case "setAutoCommit":
+                    autoCommit[0] = (Boolean) args[0];
+                    return null;
+                case "getTransactionIsolation":
+                    return isolation[0];
+                case "setTransactionIsolation":
+                    isolation[0] = (Integer) args[0];
+                    return null;
                 case "setSavepoint":
                     log.add("SAVEPOINT");
                     return Proxy.newProxyInstance(FakeJdbc.class.getClassLoader(), new Class<?>[] { Savepoint.class }, (p, m, a) -> null);
@@ -69,6 +79,8 @@ final class FakeJdbc {
                 case "releaseSavepoint":
                     log.add(method.getName().toUpperCase(java.util.Locale.ROOT));
                     return null;
+                case "isValid":
+                    return true;
                 case "isClosed":
                     return false;
                 default:

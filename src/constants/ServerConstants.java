@@ -41,6 +41,11 @@ public final class ServerConstants {
     public static final String DEFAULT_DB_URL = "jdbc:mysql://127.0.0.1:3306/nagaclassic_mscw?sslMode=REQUIRED&allowPublicKeyRetrieval=false&connectionTimeZone=UTC";
     public static final String DEFAULT_DB_USER = "root";
     public static final String DEFAULT_DB_PASS = "";
+    public static final int DEFAULT_DB_POOL_MAX_SIZE = 16;
+    public static final int DEFAULT_DB_POOL_MIN_IDLE = 2;
+    public static final long DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS = 10_000L;
+    public static final long DEFAULT_DB_POOL_IDLE_TIMEOUT_MS = 300_000L;
+    public static final long DEFAULT_DB_POOL_MAX_LIFETIME_MS = 1_800_000L;
 
     // =========================================================================
     // [4] Starter Character, Tutorial & Respawn Defaults
@@ -88,6 +93,11 @@ public final class ServerConstants {
     public static String DB_URL = DEFAULT_DB_URL;
     public static String DB_USER = DEFAULT_DB_USER;
     public static String DB_PASS = DEFAULT_DB_PASS;
+    public static int DB_POOL_MAX_SIZE = DEFAULT_DB_POOL_MAX_SIZE;
+    public static int DB_POOL_MIN_IDLE = DEFAULT_DB_POOL_MIN_IDLE;
+    public static long DB_POOL_CONNECTION_TIMEOUT_MS = DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS;
+    public static long DB_POOL_IDLE_TIMEOUT_MS = DEFAULT_DB_POOL_IDLE_TIMEOUT_MS;
+    public static long DB_POOL_MAX_LIFETIME_MS = DEFAULT_DB_POOL_MAX_LIFETIME_MS;
     public static int CHANNELS = DEFAULT_CHANNELS;
     public static int LOGIN_PORT = DEFAULT_LOGIN_PORT;
     public static int CHANNEL_PORT = DEFAULT_CHANNEL_PORT;
@@ -163,6 +173,11 @@ public final class ServerConstants {
         DB_URL = values.getProperty("db_url", DEFAULT_DB_URL);
         DB_USER = values.getProperty("db_user", DEFAULT_DB_USER);
         DB_PASS = values.getProperty("db_pass", DEFAULT_DB_PASS);
+        DB_POOL_MAX_SIZE = number(values, "db.pool.max.size", DEFAULT_DB_POOL_MAX_SIZE, 1, 64);
+        DB_POOL_MIN_IDLE = number(values, "db.pool.min.idle", Math.min(DEFAULT_DB_POOL_MIN_IDLE, DB_POOL_MAX_SIZE), 0, DB_POOL_MAX_SIZE);
+        DB_POOL_CONNECTION_TIMEOUT_MS = longNumber(values, "db.pool.connection.timeout.ms", DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS, 250L, 60_000L);
+        DB_POOL_IDLE_TIMEOUT_MS = longNumber(values, "db.pool.idle.timeout.ms", DEFAULT_DB_POOL_IDLE_TIMEOUT_MS, 10_000L, 3_600_000L);
+        DB_POOL_MAX_LIFETIME_MS = longNumber(values, "db.pool.max.lifetime.ms", DEFAULT_DB_POOL_MAX_LIFETIME_MS, 30_000L, 7_200_000L);
         CHARACTER_START_MAP = longNumber(values, "character.start.map", DEFAULT_CHARACTER_START_MAP, 0L, MAX_MAP_ID);
         CHARACTER_START_PORTAL = number(values, "character.start.portal", DEFAULT_CHARACTER_START_PORTAL, 0, MAX_PORTAL_ID);
         QUEST_1002_INITIAL_HP = number(values, "quest.1002.initialHp", DEFAULT_QUEST_1002_INITIAL_HP, 1, MAX_TUTORIAL_HP);
@@ -239,6 +254,11 @@ public final class ServerConstants {
         if (values.getProperty("wzpath", DEFAULT_WZ_PATH).trim().isEmpty()) {
             throw new IOException("wzpath must not be empty");
         }
+        int maxPoolSize = number(values, "db.pool.max.size", DEFAULT_DB_POOL_MAX_SIZE, 1, 64);
+        number(values, "db.pool.min.idle", Math.min(DEFAULT_DB_POOL_MIN_IDLE, maxPoolSize), 0, maxPoolSize);
+        longNumber(values, "db.pool.connection.timeout.ms", DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS, 250L, 60_000L);
+        longNumber(values, "db.pool.idle.timeout.ms", DEFAULT_DB_POOL_IDLE_TIMEOUT_MS, 10_000L, 3_600_000L);
+        longNumber(values, "db.pool.max.lifetime.ms", DEFAULT_DB_POOL_MAX_LIFETIME_MS, 30_000L, 7_200_000L);
     }
 
     /** Internal world (index) of a client world ID, or -1 when it is not configured. */

@@ -24,5 +24,10 @@ mesorate0=1
 bossdroprate0=1
 gmserver=false
 java.heap.mb=1024
+db.pool.max.size=16
+db.pool.min.idle=2
+db.pool.connection.timeout.ms=10000
+db.pool.idle.timeout.ms=300000
+db.pool.max.lifetime.ms=1800000
 # Opcode set shipped with this handoff: client-20261118 (official client 18.11.2026, 2.0.0).
 opcodes=client-20261118

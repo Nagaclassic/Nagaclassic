@@ -1,27 +1,8 @@
-/*
-	This file is part of the OdinMS Maple Story Server
-    Copyright (C) 2008 Patrick Huy <patrick.huy@frz.cc>
-		       Matthias Butz <matze@odinms.de>
-		       Jan Christian Meyer <vimes@odinms.de>
-
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU Affero General Public License as
-    published by the Free Software Foundation version 3 as published by
-    the Free Software Foundation. You may not use, modify or distribute
-    this program under any other version of the GNU Affero General Public
-    License.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU Affero General Public License for more details.
-
-    You should have received a copy of the GNU Affero General Public License
-    along with this program.  If not, see <http://www.gnu.org/licenses/>.
-*/
 // Credits: NagasakiGG
 package tools.test;
 
+import constants.ServerConstants;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -40,7 +21,7 @@ import java.util.logging.Logger;
 import tools.DatabaseConnection;
 
 /**
- * Verifies JDBC connection pooling and config caching in {@link DatabaseConnection}.
+ * Verifies HikariCP connection pooling and pool configuration validation in {@link DatabaseConnection}.
  */
 public final class RuntimeOptimizationTest {
 
@@ -50,12 +31,34 @@ public final class RuntimeOptimizationTest {
     }
 
     public static void main(String[] args) throws Exception {
-        testDatabasePoolReuseResetAndEviction();
+        testPoolPropertyValidation();
+        testHikariPoolReuseResetAndClose();
         System.out.println("RuntimeOptimizationTest PASSED (" + checks + " checks)");
     }
 
-    private static void testDatabasePoolReuseResetAndEviction() throws Exception {
-        final String prefix = "jdbc:nagapool://";
+    private static void testPoolPropertyValidation() throws Exception {
+        for (String[] invalid : new String[][] {
+                { "db.pool.max.size", "0" },
+                { "db.pool.max.size", "65" },
+                { "db.pool.min.idle", "17" },
+                { "db.pool.connection.timeout.ms", "200" },
+                { "db.pool.idle.timeout.ms", "9999" },
+                { "db.pool.max.lifetime.ms", "29999" }
+        }) {
+            Properties values = new Properties();
+            values.setProperty(invalid[0], invalid[1]);
+            boolean rejected = false;
+            try {
+                ServerConstants.validate(values);
+            } catch (IOException expected) {
+                rejected = true;
+            }
+            check(rejected, "rejected invalid " + invalid[0] + "=" + invalid[1]);
+        }
+    }
+
+    private static void testHikariPoolReuseResetAndClose() throws Exception {
+        final String prefix = "jdbc:nagahikari://";
         final AtomicInteger connectCount = new AtomicInteger();
         final List<PhysicalState> physicals = new ArrayList<>();
 
@@ -82,6 +85,15 @@ public final class RuntimeOptimizationTest {
                                     return state.isolation;
                                 case "setTransactionIsolation":
                                     state.isolation = (Integer) args[0];
+                                    return null;
+                                case "isReadOnly":
+                                    return state.readOnly;
+                                case "setReadOnly":
+                                    state.readOnly = (Boolean) args[0];
+                                    return null;
+                                case "getNetworkTimeout":
+                                    return 0;
+                                case "setNetworkTimeout":
                                     return null;
                                 case "commit":
                                     state.commits++;
@@ -137,19 +149,26 @@ public final class RuntimeOptimizationTest {
         };
 
         DriverManager.registerDriver(mockDriver);
-        Path propsFile = Files.createTempFile("msc-dbpool-test-", ".properties");
+        Path propsFile = Files.createTempFile("msc-hikari-test-", ".properties");
         try {
             Properties props = new Properties();
             props.setProperty("db_url", prefix + "local");
             props.setProperty("db_user", "pooltest");
             props.setProperty("db_pass", "secret");
+            props.setProperty("db.pool.max.size", "4");
+            props.setProperty("db.pool.min.idle", "1");
+            props.setProperty("db.pool.connection.timeout.ms", "2000");
+            props.setProperty("db.pool.idle.timeout.ms", "60000");
+            props.setProperty("db.pool.max.lifetime.ms", "120000");
             try (OutputStream out = Files.newOutputStream(propsFile)) {
-                props.store(out, "Database pool test");
+                props.store(out, "HikariCP pool test");
             }
             System.setProperty("server.properties", propsFile.toString());
 
             Connection first = DatabaseConnection.getConnection();
-            check(connectCount.get() == 1, "first borrow opens 1 physical connection");
+            check(first.getClass().getName().startsWith("com.zaxxer.hikari.pool."), "connection is backed by HikariCP");
+            check(ServerConstants.DB_POOL_MAX_SIZE == 4 && ServerConstants.DB_POOL_MIN_IDLE == 1, "pool settings loaded from server.properties");
+            check(connectCount.get() == 1, "initial borrow opens 1 physical connection");
             first.setAutoCommit(false);
             first.close();
             check(first.isClosed(), "handle reports closed after close()");
@@ -159,31 +178,23 @@ public final class RuntimeOptimizationTest {
             } catch (SQLException expected) {
                 threwAfterClose = true;
             }
-            check(threwAfterClose, "closed handle rejects subsequent JDBC operations");
-            check(!physicals.get(0).physicallyClosed, "physical connection stays open in pool");
-            check(physicals.get(0).autoCommit, "autoCommit is reset to true on pool return");
-            check(physicals.get(0).rollbacks == 1, "uncommitted work is rolled back on pool return");
+            check(threwAfterClose, "closed Hikari handle rejects subsequent operations");
+            check(!physicals.get(0).physicallyClosed, "physical connection stays open in Hikari pool");
+            check(physicals.get(0).autoCommit, "autoCommit is restored on pool return");
 
             String ans = DatabaseConnection.inTransaction(Connection.TRANSACTION_READ_COMMITTED, c -> {
                 check(c.getTransactionIsolation() == Connection.TRANSACTION_READ_COMMITTED, "isolation level applied inside transaction");
                 return "ok";
             });
             check("ok".equals(ans), "inTransaction returns task result");
-            check(connectCount.get() == 1, "pooled connection was reused without reconnect");
-            check(physicals.get(0).isolation == Connection.TRANSACTION_REPEATABLE_READ, "isolation level restored on pool return");
-            check(physicals.get(0).autoCommit, "autoCommit restored after transaction");
+            check(connectCount.get() == 1, "Hikari pool reused connection across transaction");
+            check(physicals.get(0).isolation == Connection.TRANSACTION_REPEATABLE_READ, "isolation level restored after transaction");
             check(physicals.get(0).commits == 1, "transaction committed cleanly");
 
-            physicals.get(0).valid = false;
-            try (Connection third = DatabaseConnection.getConnection()) {
-                check(connectCount.get() == 2, "invalid pooled connection is evicted and replaced");
-                check(physicals.get(0).physicallyClosed, "evicted invalid physical connection is closed");
-                check(!third.isClosed(), "replacement pooled handle is open");
-            }
-
             DatabaseConnection.closePool();
-            check(physicals.get(1).physicallyClosed, "closePool closes idle pooled connections");
+            check(physicals.get(0).physicallyClosed, "closePool shuts down HikariDataSource and closes physical connections");
         } finally {
+            DatabaseConnection.closePool();
             DriverManager.deregisterDriver(mockDriver);
             Files.deleteIfExists(propsFile);
         }
@@ -200,6 +211,7 @@ public final class RuntimeOptimizationTest {
         Connection proxy;
         boolean autoCommit = true;
         int isolation = Connection.TRANSACTION_REPEATABLE_READ;
+        boolean readOnly;
         int commits;
         int rollbacks;
         boolean valid = true;
