@@ -163,7 +163,7 @@ public final class Commands {
         NPCScriptManager.speak(c, MapleAdminActions.NPC, command == null ? "Unknown command. Use /gmcommand to open the list." : command.usage());
     }
 
-    private static void maxSkills(MapleClient c) throws Exception {
+    public static void maxSkills(MapleClient c) throws Exception {
         synchronized (c.getGameSession()) {
             Map<Integer, Integer> ranks = GameRuntimeStore.maxSkills(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id);
             c.getPlayer().reloadRecord();

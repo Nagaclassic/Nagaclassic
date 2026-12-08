@@ -33,7 +33,7 @@ import tools.packets.StatPackets;
  * - /killall (MoopleDEV !killall) kills the monsters of the GM's map, with EXP, quest kill counters and drops.
  * The caller has checked GM rights; results appear as yellow chat lines.
  */
-final class ClassicGmTestCommands {
+public final class ClassicGmTestCommands {
 
     /** Lines shown for a name search; longer results end with a hint to refine it. */
     static final int SEARCH_LINES = 30;
@@ -168,7 +168,7 @@ final class ClassicGmTestCommands {
     }
 
     /** The EXP of all kills is shown once, after the last one; also when a later kill fails. */
-    private static void killAll(MapleClient c) throws Exception {
+    public static void killAll(MapleClient c) throws Exception {
         MapleMap map = c.getPlayer().getMap();
         if (map == null) {
             return;

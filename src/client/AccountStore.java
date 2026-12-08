@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.security.*;
 import java.sql.*;
+import java.sql.Timestamp;
 import java.util.*;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
@@ -64,18 +65,32 @@ public final class AccountStore {
         public final int reasonCode;
         public final String publicMessage;
         public final boolean permanent;
+        /** Epoch millis when a temporary ban expires (0 for permanent bans). */
+        public final long untilMillis;
 
         BanInfo(int reasonCode, String publicMessage, boolean permanent) {
+            this(reasonCode, publicMessage, permanent, 0L);
+        }
+
+        BanInfo(int reasonCode, String publicMessage, boolean permanent, long untilMillis) {
             this.reasonCode = reasonCode;
             this.publicMessage = publicMessage;
             this.permanent = permanent;
+            this.untilMillis = untilMillis;
         }
 
         /** From the stored columns; never lifts the ban. */
         static BanInfo stored(int greason, String banmessage) {
             int code = greason >= 1 && greason <= 127 ? greason : 1;
             String message = banmessage == null || banmessage.trim().isEmpty() ? DEFAULT_BAN_MESSAGE : banmessage;
-            return new BanInfo(code, message, true);
+            return new BanInfo(code, message, true, 0L);
+        }
+
+        /** Active temporary block (accounts.tempban > now). */
+        static BanInfo temporary(int greason, String banmessage, long untilMillis) {
+            int code = greason >= 1 && greason <= 127 ? greason : 1;
+            String message = banmessage == null || banmessage.trim().isEmpty() ? DEFAULT_BAN_MESSAGE : banmessage;
+            return new BanInfo(code, message, false, untilMillis);
         }
     }
 
@@ -89,7 +104,7 @@ public final class AccountStore {
     }
 
     private static LoginResult authenticate(Connection c, String name, char[] password) throws Exception {
-        try (PreparedStatement s = c.prepareStatement("SELECT id,name,password,banned,greason,banmessage FROM accounts WHERE name=?")) {
+        try (PreparedStatement s = c.prepareStatement("SELECT id,name,password,banned,greason,banmessage,tempban FROM accounts WHERE name=?")) {
             s.setString(1, name);
             try (ResultSet r = s.executeQuery()) {
                 if (!r.next()) {
@@ -108,18 +123,37 @@ public final class AccountStore {
                 if (r.getBoolean(4)) {
                     return new LoginResult(tools.packets.LoginPackets.BANNED, 0, "", BanInfo.stored(r.getInt(5), r.getString(6)));
                 }
+                Timestamp tempban = r.getTimestamp(7);
+                if (tempban != null) {
+                    long untilMillis = tempban.getTime();
+                    if (untilMillis > System.currentTimeMillis()) {
+                        return new LoginResult(tools.packets.LoginPackets.BANNED, 0, "",
+                                BanInfo.temporary(r.getInt(5), r.getString(6), untilMillis));
+                    }
+                    try (PreparedStatement clear = c.prepareStatement("UPDATE accounts SET tempban=NULL WHERE id=? AND banned=FALSE")) {
+                        clear.setLong(1, r.getLong(1));
+                        clear.executeUpdate();
+                    }
+                }
                 return new LoginResult(0, r.getLong(1), r.getString(2));
             }
         }
     }
 
-    /** Account name of an existing, not banned account, or null (login transition after logout). */
+    /** Account name of an existing, not banned or temp-blocked account, or null (login transition after logout). */
     public static String activeName(long accountId) throws Exception {
         try (Connection c = DatabaseConnection.getConnection();
-            PreparedStatement s = c.prepareStatement("SELECT name,banned FROM accounts WHERE id=?")) {
+            PreparedStatement s = c.prepareStatement("SELECT name,banned,tempban FROM accounts WHERE id=?")) {
             s.setLong(1, accountId);
             try (ResultSet r = s.executeQuery()) {
-                return r.next() && !r.getBoolean(2) ? r.getString(1) : null;
+                if (!r.next() || r.getBoolean(2)) {
+                    return null;
+                }
+                Timestamp tempban = r.getTimestamp(3);
+                if (tempban != null && tempban.getTime() > System.currentTimeMillis()) {
+                    return null;
+                }
+                return r.getString(1);
             }
         }
     }
@@ -146,6 +180,31 @@ public final class AccountStore {
             s.setInt(3, greason);
             s.setLong(4, accountId);
             if (s.executeUpdate() != 1) throw new SQLException("Account " + accountId + " to ban not found");
+        }
+    }
+
+    /** Temporary account block (/block @ 0x142060C90): stores tempban expiry, greason (1..16), evidence and message. */
+    public static void tempBan(long accountId, String reason, String message, int greason, long untilMillis) throws SQLException {
+        try (Connection c = DatabaseConnection.getConnection()) {
+            tempBan(c, accountId, reason, message, greason, untilMillis);
+        }
+    }
+
+    static void tempBan(Connection c, long accountId, String reason, String message, int greason, long untilMillis) throws SQLException {
+        if (greason < 1 || greason > 127) throw new SQLException("greason must be a client ban reason 1..127");
+        if (message == null || message.trim().isEmpty() || message.length() > MAX_BAN_MESSAGE) {
+            throw new SQLException("Ban message must have 1.." + MAX_BAN_MESSAGE + " characters");
+        }
+        if (untilMillis <= System.currentTimeMillis()) {
+            throw new SQLException("Temporary block expiry must be in the future");
+        }
+        try (PreparedStatement s = c.prepareStatement("UPDATE accounts SET tempban=?,banreason=?,banmessage=?,greason=? WHERE id=?")) {
+            s.setTimestamp(1, new Timestamp(untilMillis));
+            s.setString(2, reason);
+            s.setString(3, message);
+            s.setInt(4, greason);
+            s.setLong(5, accountId);
+            if (s.executeUpdate() != 1) throw new SQLException("Account " + accountId + " to block not found");
         }
     }
 

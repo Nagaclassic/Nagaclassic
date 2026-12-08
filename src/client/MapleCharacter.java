@@ -256,6 +256,11 @@ public class MapleCharacter implements MapleMapObject {
     /** autoban with the text the player reads at the next login (accounts.banmessage). */
     public void autoban(String reason, String publicMessage, int greason) throws java.sql.SQLException {
         AccountStore.ban(getAccountID(), reason, publicMessage, greason);
+        try {
+            client.announce(tools.packets.NpcPackets.policeBlock(tools.packets.NpcPackets.POLICE_BLOCK_HACK), "local_police_block");
+        } catch (IOException ignored) {
+            // Connection may already be closing.
+        }
         client.disconnect();
     }
 

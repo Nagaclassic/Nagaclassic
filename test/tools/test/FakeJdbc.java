@@ -179,13 +179,17 @@ final class FakeJdbc {
                 case "getLong":
                 case "getInt":
                 case "getString":
-                case "getBoolean": {
+                case "getBoolean":
+                case "getTimestamp": {
                     int col = args[0] instanceof Integer ? (Integer) args[0]
                             : columns.getOrDefault(args[0].toString().toLowerCase(java.util.Locale.ROOT), -1);
                     Object value = rows.get(index[0])[col - 1];
                     wasNull[0] = value == null;
                     if (value == null) {
                         return defaultValue(method.getReturnType());
+                    }
+                    if (method.getName().equals("getTimestamp")) {
+                        return (java.sql.Timestamp) value;
                     }
                     if (method.getName().equals("getString")) {
                         return value.toString();

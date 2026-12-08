@@ -55,6 +55,7 @@ public final class GameRuntimeStore {
         HP("hp", 1, MAX_VITAL),
         MP("mp", 1, MAX_VITAL),
         EXPERIENCE("exp", 0, Long.MAX_VALUE),
+        AP("ap", 0, MAX_STAT),
         NOCOOLTIME("noCooldown", 0, 1);
 
         private final String sql;
@@ -417,6 +418,25 @@ public final class GameRuntimeStore {
             statement.setInt(3, value);
             statement.executeUpdate();
         }
+    }
+
+    /** Sets one skill rank (0..maxLevel) inside a GM-authorized transaction. */
+    public static Snapshot setSkill(long accountActor, long targetChar, int skillId, int level) throws Exception {
+        nativeId(accountActor);
+        nativeId(targetChar);
+        if (level < 0 || level > 255) {
+            throw new IllegalArgumentException("Invalid skill level");
+        }
+        return DatabaseConnection.inTransaction(c -> {
+            lockGm(c, accountActor);
+            lockCharacter(c, targetChar);
+            setSkillValue(c, targetChar, skillId, level);
+            Snapshot result = read(c, targetChar);
+            if (result == null) {
+                throw new StoreException(Failure.CHARACTER_NOT_FOUND);
+            }
+            return result;
+        });
     }
 
     /** characters.meso is a signed INT, as in MoopleDEV. */

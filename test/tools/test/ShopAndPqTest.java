@@ -122,6 +122,7 @@ public final class ShopAndPqTest {
         checkEquals(0x0479, SendOpcode.REACTOR_CHANGE_STATE.getValue(), "REACTOR_CHANGE_STATE opcode");
         checkEquals(0x017B, RecvOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT recv opcode");
         checkEquals(0x01B7, SendOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT send opcode");
+        checkEquals(0x027D, SendOpcode.POLICE_BLOCK.getValue(), "POLICE_BLOCK send opcode");
         checkEquals(0x0485, SendOpcode.REACTOR_ENTER_FIELD.getValue(), "REACTOR_ENTER_FIELD opcode");
         checkEquals(0x0486, SendOpcode.REACTOR_LEAVE_FIELD.getValue(), "REACTOR_LEAVE_FIELD opcode");
     }
@@ -1695,30 +1696,47 @@ public final class ShopAndPqTest {
         checkEquals(0x0024, constants.GmCommandId.SET_LEVEL, "SET_LEVEL == 0x0024");
         checkEquals(0x0025, constants.GmCommandId.SET_JOB, "SET_JOB == 0x0025");
         checkEquals(0x0027, constants.GmCommandId.TOGGLE_COOLDOWN, "TOGGLE_COOLDOWN == 0x0027");
+        checkEquals(0x0028, constants.GmCommandId.GRANT_AP, "GRANT_AP == 0x0028");
+        checkEquals(0x0029, constants.GmCommandId.MASTER_ALL_SKILLS, "MASTER_ALL_SKILLS == 0x0029");
         checkEquals(0x002B, constants.GmCommandId.SET_STR, "SET_STR == 0x002B");
         checkEquals(0x002C, constants.GmCommandId.SET_DEX, "SET_DEX == 0x002C");
         checkEquals(0x002D, constants.GmCommandId.SET_INT, "SET_INT == 0x002D");
         checkEquals(0x002E, constants.GmCommandId.SET_LUK, "SET_LUK == 0x002E");
+        checkEquals(0x002F, constants.GmCommandId.SET_SKILL, "SET_SKILL == 0x002F");
+        checkEquals(0x003B, constants.GmCommandId.RESTORE, "RESTORE == 0x003B");
+        checkEquals(0x0147, constants.GmCommandId.KILL_ALL_MOBS, "KILL_ALL_MOBS == 0x0147");
+        checkEquals(0x0148, constants.GmCommandId.SET_MAX_HP, "SET_MAX_HP == 0x0148");
+        checkEquals(0x0149, constants.GmCommandId.SET_MAX_MP, "SET_MAX_MP == 0x0149");
         checkEquals(0x0151, constants.GmCommandId.SET_APPEARANCE, "SET_APPEARANCE == 0x0151");
+        checkEquals(0x0163, constants.GmCommandId.FORCE_DISCONNECT, "FORCE_DISCONNECT == 0x0163");
         checkEquals(0x018A, constants.GmCommandId.CHASE_CHARACTER, "CHASE_CHARACTER == 0x018A");
         checkEquals(0x019C, constants.GmCommandId.SET_HP, "SET_HP == 0x019C");
         checkEquals(0x019D, constants.GmCommandId.SET_MP, "SET_MP == 0x019D");
+        checkEquals(0x01B8, constants.GmCommandId.BLOCK_CHARACTER, "BLOCK_CHARACTER == 0x01B8");
 
         withTempWzPath("mscw-gm-cmd-test", root -> {
             Path charCap = root.resolve("Character.wz").resolve("Cap");
             Path charFace = root.resolve("Character.wz").resolve("Face");
             Path skillDir = root.resolve("Skill.wz");
+            Path stringDir = root.resolve("String.wz");
             Path mapDir = root.resolve("Map.wz").resolve("Map").resolve("Map1");
             Files.createDirectories(charCap);
             Files.createDirectories(charFace);
             Files.createDirectories(skillDir);
+            Files.createDirectories(stringDir);
             Files.createDirectories(mapDir);
             writeXml(charCap.resolve("01002000.img.xml"),
                     "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"01002000.img\"><imgdir name=\"info\"/></imgdir>");
             writeXml(charFace.resolve("00020000.img.xml"),
                     "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"00020000.img\"><imgdir name=\"info\"/></imgdir>");
             writeXml(skillDir.resolve("100.img.xml"),
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"100.img\"><imgdir name=\"skill\"/></imgdir>");
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"100.img\"><imgdir name=\"skill\">"
+                            + "<imgdir name=\"1001003\"><imgdir name=\"level\"><imgdir name=\"1\"><int name=\"mpCon\" value=\"8\"/></imgdir>"
+                            + "<imgdir name=\"2\"><int name=\"mpCon\" value=\"10\"/></imgdir></imgdir></imgdir></imgdir></imgdir>");
+            writeXml(stringDir.resolve("Skill.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"Skill.img\">"
+                            + "<imgdir name=\"100\"><string name=\"bookName\" value=\"Warrior\"/></imgdir>"
+                            + "<imgdir name=\"1001003\"><string name=\"name\" value=\"Iron Body\"/></imgdir></imgdir>");
             String mapXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"100000000.img\">"
                     + "<imgdir name=\"info\"><int name=\"returnMap\" value=\"100000000\"/></imgdir>"
                     + "<imgdir name=\"portal\"><imgdir name=\"0\"><string name=\"pn\" value=\"sp\"/><int name=\"pt\" value=\"0\"/>"
@@ -1740,9 +1758,9 @@ public final class ShopAndPqTest {
             FakeJdbc jdbc = new FakeJdbc()
                     .rows("SELECT gm FROM accounts", new Object[] { true })
                     .rows("SELECT c.id FROM characters", new Object[] { 62L })
-                    .rows("SELECT c.id,c.accountid,c.name", new Object[] { 42L, 10L, "GmUser", 33, 100000000L, 0, 1, 20000, 30000, true, 0 })
                     .rowsFor("WHERE c.name=?", 0L)
                     .rows("WHERE c.name=?", new Object[] { 62L, 11L, "Target", 25, 100000001L, 0, 1, 20000, 30000, false, 0 })
+                    .rows("SELECT c.id,c.accountid,c.name", new Object[] { 42L, 10L, "GmUser", 33, 100000000L, 0, 1, 20000, 30000, true, 0 })
                     .rows("SELECT ch.`str`,ch.dex", new Object[] { 100L, 100L, 100L, 100L, 33L, 100L, 400L, 50L, 0L, 0L, 0L, 1L, 0, 0, 400L, 50L, 0L })
                     .rows("SELECT level,job FROM characters", new Object[] { 33, 0 })
                     .rows("SELECT rewardedLevel,rewardedAdvancement", new Object[] { 33, 0, 0, 0, 0, 0 })
@@ -1754,10 +1772,12 @@ public final class ShopAndPqTest {
                     .rows("SELECT max(position)", new Object[] { 0 })
                     .updates("INSERT INTO inventoryitems", 1)
                     .updates("INSERT INTO inventoryequipment", 1)
+                    .updates("INSERT INTO skills", 1)
+                    .updates("UPDATE accounts", 1)
                     .updates("UPDATE characters", 1);
 
             withFakeDatabase(jdbc::connection, () -> {
-                // Verify one packet through AdminCommandHandler for all 14 GmCommandId subcommands.
+                // Verify one packet through AdminCommandHandler for supported GmCommandId subcommands.
                 List<byte[]> cmds = Arrays.asList(
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.CREATE_EQUIPMENT)
                                 .u32(1002000L).text("").u8(1).text("1").text("/create 1002000 1").bytes(),
@@ -1768,10 +1788,17 @@ public final class ShopAndPqTest {
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_LEVEL).u32(40L).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_JOB).u32(100L).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.TOGGLE_COOLDOWN).u32(0L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.GRANT_AP).u32(10L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.MASTER_ALL_SKILLS).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_STR).u32(120L).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_DEX).u32(120L).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_INT).u32(120L).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_LUK).u32(120L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_SKILL).u32(1001003L).u32(2L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.RESTORE).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.KILL_ALL_MOBS).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_MAX_HP).u32(600L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_MAX_MP).u32(250L).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_APPEARANCE).u32(20000L).bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.CHASE_CHARACTER).text("Target").bytes(),
                         new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_HP).u32(500L).bytes(),
@@ -1788,6 +1815,78 @@ public final class ShopAndPqTest {
                 adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
                         .opcode(RecvOpcode.ADMIN_COMMAND).u32(335L).u8(1).bytes()), gmClient);
                 check(gmClient.isPacketHandled() && gmOut.isEmpty(), "335 (/setimmune) ignored without reply or disconnect");
+
+                // /forceddc (0x0163) sends POLICE_BLOCK(10) and closes client
+                boolean[] forcedClosed = { false };
+                client.MapleClient dcClient = new client.MapleClient((b, r) -> gmOut.add(b), m -> { }, 0, 0, 0);
+                dcClient.setDisconnector(() -> forcedClosed[0] = true);
+                client.MapleCharacter dcGm = new client.MapleCharacter(dcClient, gmStored);
+                dcClient.setGameSession(new net.server.channel.ClassicGameSession(dcGm, 0, (p, r) -> gmOut.add(p)));
+                dcClient.setLoggedIn(true);
+                gmOut.clear();
+                adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.FORCE_DISCONNECT).bytes()), dcClient);
+                check(forcedClosed[0] && !gmOut.isEmpty()
+                        && Arrays.equals(gmOut.get(gmOut.size() - 1), tools.packets.NpcPackets.policeBlock(tools.packets.NpcPackets.POLICE_SUSPICIOUS_ACTIVITY)),
+                        "/forceddc sends 0x027D type 10 (SP[6144]) and closes session");
+
+                // /block (0x01B8): invalid bounds rejected; valid blocks target, kicks online session, enforces tempban on login
+                client.CharacterStore.Stored targetStored = makeStored(62L, 11L, "Target", 100000001L, false);
+                boolean[] targetKicked = { false };
+                client.MapleClient targetClient = new client.MapleClient((b, r) -> { }, m -> { }, 0, 0, 0);
+                targetClient.setDisconnector(() -> targetKicked[0] = true);
+                client.MapleCharacter targetChr = new client.MapleCharacter(targetClient, targetStored);
+                targetClient.setGameSession(new net.server.channel.ClassicGameSession(targetChr, 0, (p, r) -> { }));
+                targetClient.setLoggedIn(true);
+                net.server.PlayerStorage storage = net.server.world.World.getInstance(0).getPlayerStorage();
+                storage.addPlayer(targetChr);
+                try {
+                    jdbc.log.clear();
+                    adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                            .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.BLOCK_CHARACTER).text("Target").u32(17L).u32(3L).bytes()), gmClient);
+                    check(!targetKicked[0] && jdbc.log.stream().noneMatch(l -> l.contains("UPDATE accounts")), "/block out-of-range reason rejected");
+
+                    adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                            .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.BLOCK_CHARACTER).text("Target").u32(2L).u32(3L).bytes()), gmClient);
+                    check(targetKicked[0] && jdbc.log.stream().anyMatch(l -> l.contains("UPDATE accounts SET tempban=?,banreason=?,banmessage=?,greason=? WHERE id=?")),
+                            "/block 2 3h updates accounts.tempban and kicks online target");
+                } finally {
+                    storage.removePlayer(targetChr);
+                }
+
+                // Autoban sends 0x027D type 0 (SP[6143] Police GMMapleStory) before closing
+                boolean[] autoClosed = { false };
+                List<byte[]> autoOut = new ArrayList<>();
+                client.MapleClient autoClient = new client.MapleClient((b, r) -> autoOut.add(b), m -> { }, 0, 0, 0);
+                autoClient.setDisconnector(() -> autoClosed[0] = true);
+                client.MapleCharacter autoChr = new client.MapleCharacter(autoClient, targetStored);
+                autoChr.autoban("test", 1);
+                check(autoClosed[0] && autoOut.size() == 1
+                        && Arrays.equals(autoOut.get(0), tools.packets.NpcPackets.policeBlock(tools.packets.NpcPackets.POLICE_BLOCK_HACK)),
+                        "Autoban sends 0x027D type 0 (SP[6143]) before disconnect");
+            });
+
+            // AccountStore + LoginPasswordHandler tempban enforcement (active blocks login; expired clears tempban)
+            byte[] salt = new byte[16];
+            String pwHash = client.AccountStore.hash("SecretPass12!".toCharArray(), salt);
+            java.sql.Timestamp future = new java.sql.Timestamp(System.currentTimeMillis() + 7_200_000L);
+            java.sql.Timestamp past = new java.sql.Timestamp(System.currentTimeMillis() - 60_000L);
+            FakeJdbc activeBanJdbc = new FakeJdbc()
+                    .rows("SELECT id,name,password,banned", new Object[] { 11L, "targetacc", pwHash, false, 2, "Blocked for 2 hour(s) (Reason #2).", future });
+            withFakeDatabase(activeBanJdbc::connection, () -> {
+                client.AccountStore.LoginResult res = client.AccountStore.authenticate("targetacc", "SecretPass12!".toCharArray());
+                checkEquals(tools.packets.LoginPackets.BANNED, res.status, "Active tempban returns LOGIN_STATUS BANNED (2)");
+                check(res.ban != null && !res.ban.permanent && res.ban.reasonCode == 2 && res.ban.untilMillis == future.getTime(),
+                        "Tempban BanInfo exposes non-permanent expiry and reasonCode 2");
+            });
+            FakeJdbc expiredBanJdbc = new FakeJdbc()
+                    .rows("SELECT id,name,password,banned", new Object[] { 11L, "targetacc", pwHash, false, 2, "Old block", past })
+                    .updates("UPDATE accounts SET tempban=NULL", 1);
+            withFakeDatabase(expiredBanJdbc::connection, () -> {
+                client.AccountStore.LoginResult res = client.AccountStore.authenticate("targetacc", "SecretPass12!".toCharArray());
+                checkEquals(0, res.status, "Expired tempban allows login (status 0)");
+                check(expiredBanJdbc.log.stream().anyMatch(l -> l.contains("UPDATE accounts SET tempban=NULL")),
+                        "Expired tempban clears accounts.tempban");
             });
         });
     }

@@ -151,7 +151,7 @@ final class AutobanCases {
             Object[][] accounts = { { false, 0, null }, { true, 1, "Your account has been banned. Reason: test." }, { true, 0, null }, { true, 0, " " } };
             for (Object[] a : accounts) {
                 for (String password : new String[] { "correct horse", "wrong" }) {
-                    FakeJdbc db = new FakeJdbc().rows("SELECT id,name,password,banned", new Object[] { 9L, "tester", hash, a[0], a[1], a[2] });
+                    FakeJdbc db = new FakeJdbc().rows("SELECT id,name,password,banned", new Object[] { 9L, "tester", hash, a[0], a[1], a[2], null });
                     client.AccountStore.LoginResult r = (client.AccountStore.LoginResult) Reflect.call("client.AccountStore", "authenticate",
                             t(java.sql.Connection.class, String.class, char[].class), db.connection(), "tester", password.toCharArray());
                     out.append("banned=").append(a[0]).append(" greason=").append(a[1]).append(" pw=").append(password.length() > 5 ? "right" : "wrong")

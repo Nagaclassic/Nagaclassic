@@ -202,6 +202,9 @@ public final class StatPackets {
             case EXPERIENCE:
                 w.u32(0x10000).u64(state.experience);
                 break;
+            case AP:
+                w.u32(0x4000).u16(state.abilityPoints);
+                break;
             default:
                 throw new IllegalArgumentException("No CharacterStat wire field for " + column);
         }

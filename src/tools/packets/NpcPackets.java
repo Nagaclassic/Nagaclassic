@@ -40,8 +40,15 @@ public final class NpcPackets {
         return dialogue(template, 6, text).bytes();
     }
 
+    /** Police / suspicious-activity popup (0x027D @ 0x142DA6900): type 10 -> SP[6144], else SP[6143] via NPC 9010000. */
+    public static byte[] policeBlock(int type) {
+        return new PacketWriter().opcode(SendOpcode.POLICE_BLOCK).u8(type).bytes();
+    }
+
     /** Accept/Decline prompt. */
     public static final int ACCEPT_DECLINE = 0x11;
+    /** Police popup types (0x027D @ 0x142DA6900): SP[6143] ("Police GMMapleStory / HACK") and SP[6144] ("suspicious activity"). */
+    public static final int POLICE_BLOCK_HACK = 0, POLICE_SUSPICIOUS_ACTIVITY = 10;
     /** Its button flags (dialogue parameter): 0 = BtQYes/BtQNo, quest completion = BtQCYes/BtQCNo. */
     public static final int QUEST_START = 0, QUEST_COMPLETE = 0x100;
 

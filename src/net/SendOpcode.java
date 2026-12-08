@@ -63,6 +63,7 @@ public enum SendOpcode implements Opcode {
     PLAYER_ENTER_FIELD,
     PLAYER_LEAVE_FIELD,
     FIELD_CHAT,
+    POLICE_BLOCK,
     PET_VISIBILITY,
     PLAYER_MOVE,
     MOB_ENTER_FIELD,

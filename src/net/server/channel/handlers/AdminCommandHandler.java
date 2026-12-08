@@ -1,13 +1,19 @@
 // Credits: NagasakiGG
 package net.server.channel.handlers;
 
+import client.AccountStore;
 import client.CharacterStore;
 import client.GameRuntimeStore;
 import client.MapleCharacter;
 import client.MapleClient;
+import client.Skill;
+import client.SkillFactory;
+import client.command.ClassicGmTestCommands;
+import client.command.Commands;
 import client.inventory.ClassicEquipment;
 import constants.GmCommandId;
 import java.io.IOException;
+import java.util.Collections;
 import net.AbstractMaplePacketHandler;
 import net.server.channel.ClassicGameSession;
 import net.server.channel.MapleAdminActions;
@@ -16,6 +22,7 @@ import scripting.npc.NPCScriptManager;
 import server.MapleItemInformationProvider;
 import server.maps.ClassicMaps;
 import tools.data.input.SeekableLittleEndianAccessor;
+import tools.packets.NpcPackets;
 import tools.packets.StatPackets;
 
 /**
@@ -103,11 +110,66 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                 chr.updateStat(GameRuntimeStore.Column.LUK, integerArgument(slea));
                 return;
             case GmCommandId.SET_HP:
+            case GmCommandId.SET_MAX_HP:
                 chr.updateStat(GameRuntimeStore.Column.HP, integerArgument(slea));
                 return;
             case GmCommandId.SET_MP:
+            case GmCommandId.SET_MAX_MP:
                 chr.updateStat(GameRuntimeStore.Column.MP, integerArgument(slea));
                 return;
+            case GmCommandId.GRANT_AP:
+                {
+                    int delta = slea.readInt();
+                    requireAvailable(slea, 0);
+                    long updated = Math.max(0L, Math.min(GameRuntimeStore.MAX_STAT, (long) chr.getRecord().runtime.abilityPoints + delta));
+                    chr.updateStat(GameRuntimeStore.Column.AP, updated);
+                    return;
+                }
+            case GmCommandId.MASTER_ALL_SKILLS:
+                requireAvailable(slea, 0);
+                Commands.maxSkills(c);
+                return;
+            case GmCommandId.SET_SKILL:
+                {
+                    int skillId = slea.readInt();
+                    int requested = slea.readInt();
+                    requireAvailable(slea, 0);
+                    Skill skill = SkillFactory.getSkill(skillId);
+                    if (skill == null) {
+                        NPCScriptManager.speak(c, MapleAdminActions.NPC, "Unknown skill ID: " + skillId + ".");
+                        return;
+                    }
+                    int level = Math.max(0, Math.min(skill.getMaxLevel(), requested));
+                    synchronized (c.getGameSession()) {
+                        GameRuntimeStore.Snapshot state = GameRuntimeStore.setSkill(chr.getAccountID(), chr.getId(), skillId, level);
+                        chr.reloadRecord();
+                        c.announce(StatPackets.skillUpdates(Collections.singletonMap(skillId, level)), "local_gm_set_skill");
+                        c.announce(StatPackets.skillPoints(state), "local_skill_points");
+                    }
+                    return;
+                }
+            case GmCommandId.RESTORE:
+                requireAvailable(slea, 0);
+                chr.heal(GameRuntimeStore.MAX_VITAL, GameRuntimeStore.MAX_VITAL);
+                return;
+            case GmCommandId.KILL_ALL_MOBS:
+                requireAvailable(slea, 0);
+                ClassicGmTestCommands.killAll(c);
+                return;
+            case GmCommandId.FORCE_DISCONNECT:
+                requireAvailable(slea, 0);
+                c.announce(NpcPackets.policeBlock(NpcPackets.POLICE_SUSPICIOUS_ACTIVITY), "local_police_disconnect");
+                c.disconnect();
+                return;
+            case GmCommandId.BLOCK_CHARACTER:
+                {
+                    String targetName = readString(slea, 64).trim();
+                    int reason = slea.readInt();
+                    int hours = slea.readInt();
+                    requireAvailable(slea, 0);
+                    blockCharacter(c, targetName, reason, hours);
+                    return;
+                }
             case GmCommandId.TOGGLE_COOLDOWN:
                 if (integerArgument(slea) != 0) {
                     throw new IOException("Unexpected cooldown argument");
@@ -130,6 +192,33 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
             throw new IOException("Character not found");
         }
         return result;
+    }
+
+    /** /block (0x0189 sub=440 @ 0x142060C90): stores temporary block in accounts and kicks online target. */
+    private static void blockCharacter(MapleClient gm, String targetName, int reason, int hours) throws Exception {
+        if (reason < 1 || reason > 16 || hours < 1 || hours > 24) {
+            NPCScriptManager.speak(gm, MapleAdminActions.NPC, "Usage: /block <character name> <reason 1-16> <hours 1-24>");
+            return;
+        }
+        CharacterStore.Stored target = targetName.matches("[A-Za-z0-9]{3,12}") ? CharacterStore.findByName(targetName) : null;
+        if (target == null) {
+            NPCScriptManager.speak(gm, MapleAdminActions.NPC, "Character not found: " + targetName + ".");
+            return;
+        }
+        if (target.accountId == gm.getPlayer().getAccountID()) {
+            NPCScriptManager.speak(gm, MapleAdminActions.NPC, "You cannot block your own account.");
+            return;
+        }
+        long untilMillis = System.currentTimeMillis() + hours * 3_600_000L;
+        String evidence = "Blocked by GM " + gm.getPlayer().getName() + " (reason=" + reason + ", hours=" + hours + ")";
+        String message = "Blocked for " + hours + " hour(s) (Reason #" + reason + ").";
+        AccountStore.tempBan(target.accountId, evidence, message, reason, untilMillis);
+        for (MapleCharacter online : World.getInstance(0).getPlayerStorage().getAllCharacters()) {
+            if (online.getAccountID() == target.accountId) {
+                online.getClient().disconnect();
+            }
+        }
+        NPCScriptManager.speak(gm, MapleAdminActions.NPC, "Blocked " + target.name + " for " + hours + " hour(s) (reason " + reason + ").");
     }
 
     private static void createItem(SeekableLittleEndianAccessor slea, MapleClient c) throws Exception {

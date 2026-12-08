@@ -38,10 +38,12 @@ public final class LoginPasswordHandler extends AbstractMaplePacketHandler {
                     Arrays.fill(password, '\0');
                 }
                 if (result.ban != null) {
-                    // Banned, right password: the native ban dialog; not logged in, no world list, no migration.
+                    // Banned or temp-blocked, right password: the native ban dialog; not logged in, no world list, no migration.
                     // The connection stays open so that the client can show the dialog.
-                    // MoopleDEV LoginPasswordHandler: getPermBan(c.getGReason()); only permanent bans exist.
-                    c.announce(LoginPackets.getPermBan(result.ban.reasonCode, result.ban.publicMessage), "local_login_banned");
+                    byte[] banPacket = result.ban.permanent
+                            ? LoginPackets.getPermBan(result.ban.reasonCode, result.ban.publicMessage)
+                            : LoginPackets.getTempBan(result.ban.untilMillis, result.ban.reasonCode, result.ban.publicMessage);
+                    c.announce(banPacket, "local_login_banned");
                     return true;
                 }
                 c.announce(LoginPackets.result(result.status, result.id, result.name, result.status == 0 && GameMasters.enabled(result.id)), "local_login_result_" + result.status);
