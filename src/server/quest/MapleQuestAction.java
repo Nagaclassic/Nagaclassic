@@ -140,6 +140,42 @@ public final class MapleQuestAction {
         return result;
     }
 
+    /** Town contribution reward of a citizenshipContr act (18.11 0x140328750 / Quest.wz Act). */
+    public static final class CitizenshipContribution {
+
+        public final int town;
+        private final int fixedAmount;
+        private final String formula;
+
+        CitizenshipContribution(int town, int fixedAmount, String formula) {
+            this.town = town;
+            this.fixedAmount = fixedAmount;
+            this.formula = formula;
+        }
+
+        public int amount(int grade) {
+            return formula != null ? Citizenship.evalFormula(formula, grade) : fixedAmount;
+        }
+    }
+
+    /** Parses Quest.wz Act/citizenshipContr (`town` + `amount` or `amountFormula`). */
+    public CitizenshipContribution getCitizenshipContribution() throws IOException {
+        int town = MapleDataTool.getValueInt(data, "town", 0);
+        if (!Citizenship.isValidTown(town)) {
+            throw new IOException("Invalid citizenshipContr town: " + town);
+        }
+        String formula = MapleDataTool.getValueText(data, "amountFormula", "");
+        if (!formula.isEmpty()) {
+            Citizenship.evalFormula(formula, 1);
+            return new CitizenshipContribution(town, 0, formula);
+        }
+        int amount = MapleDataTool.getValueInt(data, "amount", 0);
+        if (amount <= 0) {
+            throw new IOException("Invalid citizenshipContr amount: " + amount);
+        }
+        return new CitizenshipContribution(town, amount, null);
+    }
+
     /** MoopleDEV FameAction. */
     public int getFame() {
         return MapleQuestRequirement.value(data);

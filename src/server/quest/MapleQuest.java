@@ -338,6 +338,12 @@ public final class MapleQuest {
             // A newly learned profession makes the client create and refresh its crafting journal (2E189C0).
             chr.announce(StatPackets.skillUpdates(quest.skills), "local_quest_profession");
         }
+        if (quest.citizenshipContribution != null && quest.citizenshipContribution.gained > 0) {
+            chr.announce(ClassicQuests.questRecordExPacket(
+                    (int) Citizenship.RECORD_ID, quest.citizenshipContribution.state.format()), "local_quest_record_ex");
+            chr.announce(StatPackets.citizenshipContributionGain(
+                    quest.citizenshipContribution.town, quest.citizenshipContribution.gained), "local_citizenship_contr");
+        }
     }
 
     /** MoopleDEV forfeit: gives up a started quest (also the client's "decline"); a completed or unknown quest is left alone. */

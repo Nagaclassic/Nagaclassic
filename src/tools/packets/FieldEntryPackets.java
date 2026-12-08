@@ -39,6 +39,10 @@ public final class FieldEntryPackets {
         try (java.sql.Connection connection = tools.DatabaseConnection.getConnection()) {
             stacks = ItemStore.stacks(connection, character.id, false);
             questRecords = server.quest.RecurringQuests.records(connection, character.id, System.currentTimeMillis());
+            server.quest.Citizenship.State cit = server.quest.Citizenship.loadAccount(connection, character.accountId);
+            if (!cit.isEmpty()) {
+                questRecords.put((int) server.quest.Citizenship.RECORD_ID, cit.format());
+            }
             flags = client.inventory.InventoryStore.flags(connection, character.id);
         }
         return fullData(record, character.equipment, GameRuntimeStore.listEquipment(character.id), CashShopStore.CASH_BAG_CAPACITY, GameRuntimeStore.listSkills(character.id), CashShopStore.bag(character), roger == ClassicRoger.State.HAS_APPLE, stacks, GameRuntimeStore.meso(character.id), questRecords, flags);

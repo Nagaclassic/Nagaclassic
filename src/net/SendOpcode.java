@@ -90,7 +90,8 @@ public enum SendOpcode implements Opcode {
     CONFIRM_SHOP_TRANSACTION,
     REACTOR_CHANGE_STATE,
     REACTOR_ENTER_FIELD,
-    REACTOR_LEAVE_FIELD;
+    REACTOR_LEAVE_FIELD,
+    SHOW_EFFECT;
 
     private static final OpcodeTable TABLE = OpcodeTable.load("send", values());
 

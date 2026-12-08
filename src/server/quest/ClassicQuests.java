@@ -69,14 +69,16 @@ public final class ClassicQuests {
         public final Map<Integer, Integer> skills;
         /** The character's fame after a fame act, and the amount it added or took (0 without one). */
         public final int fame, fameGain;
+        /** Updated citizenship contribution when a citizenshipContr act granted > 0 contribution. */
+        public final Citizenship.ContributionResult citizenshipContribution;
 
         private Progress(long questId, long completedMs, long experience, String data) {
             this(questId, completedMs, experience, data, Collections.<ItemStore.Change>emptyList(), -1, 0, Collections.<int[]>emptyList(),
-                    Collections.<Integer, Integer>emptyMap(), 0, 0);
+                    Collections.<Integer, Integer>emptyMap(), 0, 0, null);
         }
 
         private Progress(long questId, long completedMs, long experience, String data, List<ItemStore.Change> items, long meso, long mesoGain, List<int[]> itemGains,
-                Map<Integer, Integer> skills, int fame, int fameGain) {
+                Map<Integer, Integer> skills, int fame, int fameGain, Citizenship.ContributionResult citizenshipContribution) {
             this.questId = questId;
             this.data = data;
             this.completedMs = completedMs;
@@ -89,12 +91,14 @@ public final class ClassicQuests {
             this.skills = skills;
             this.fame = fame;
             this.fameGain = fameGain;
+            this.citizenshipContribution = citizenshipContribution;
         }
 
         Progress withRewards(List<ItemStore.Change> changes, long meso, long mesoGain, List<int[]> itemGains, Map<Integer, Integer> skills,
-                int fame, int fameGain) {
+                int fame, int fameGain, Citizenship.ContributionResult citizenshipContribution) {
             return new Progress(questId, completedMs, experience, data, Collections.unmodifiableList(new ArrayList<>(changes)), meso, mesoGain,
-                    Collections.unmodifiableList(new ArrayList<>(itemGains)), Collections.unmodifiableMap(new LinkedHashMap<>(skills)), fame, fameGain);
+                    Collections.unmodifiableList(new ArrayList<>(itemGains)), Collections.unmodifiableMap(new LinkedHashMap<>(skills)),
+                    fame, fameGain, citizenshipContribution);
         }
 
         public boolean completed() {
@@ -329,6 +333,7 @@ public final class ClassicQuests {
         List<MapleQuestAction.ItemEntry> items = new ArrayList<>();
         long mesoGain = 0;
         int fameGain = 0;
+        MapleQuestAction.CitizenshipContribution contrAct = null;
         List<int[]> professionExp = new ArrayList<>();
         for (MapleQuestAction action : quest.getActions(complete)) {
             switch (action.getType()) {
@@ -369,6 +374,9 @@ public final class ClassicQuests {
                 case FAME:
                     fameGain = action.getFame();
                     break;
+                case CITIZENSHIP_CONTR:
+                    contrAct = action.getCitizenshipContribution();
+                    break;
                 default:
                     return null;
             }
@@ -379,7 +387,7 @@ public final class ClassicQuests {
         // IGNORE reports 0 rows for an existing record. The driver reports 1 for ON DUPLICATE KEY UPDATE without a change, so a
         // daily or weekly quest was never started again.
         String change = complete ? "UPDATE queststatus SET status=2, `time`=? WHERE characterid=? AND" + " quest=? AND status=1" : "INSERT IGNORE INTO queststatus (characterid, quest, status) VALUES (?, ?, 1)";
-        boolean rewards = experience != 0 || !items.isEmpty() || mesoGain != 0 || fameGain != 0 || !professionExp.isEmpty();
+        boolean rewards = experience != 0 || !items.isEmpty() || mesoGain != 0 || fameGain != 0 || !professionExp.isEmpty() || contrAct != null;
         if (rewards && connection.getAutoCommit()) {
             throw new SQLException("Quest rewards require an explicit transaction");
         }
@@ -390,6 +398,7 @@ public final class ClassicQuests {
             Map<Integer, Integer> skills = new LinkedHashMap<>();
             long meso = -1;
             int fame = 0;
+            Citizenship.ContributionResult citizenshipContribution = null;
             try (PreparedStatement statement = connection.prepareStatement(change)) {
                 int parameter = 1;
                 if (complete) {
@@ -419,6 +428,15 @@ public final class ClassicQuests {
                     }
                     if (fameGain != 0) {
                         fame = GameRuntimeStore.gainFame(connection, character.id, fameGain);
+                    }
+                    if (contrAct != null) {
+                        Citizenship.State citState = Citizenship.loadAccount(connection, character.accountId);
+                        int activeGrade = citState.isActiveTown(contrAct.town) ? citState.grade(contrAct.town) : 0;
+                        int amount = Math.max(0, contrAct.amount(activeGrade));
+                        if (amount > 0) {
+                            citizenshipContribution = Citizenship.addContribution(
+                                    connection, character.id, character.accountId, contrAct.town, amount, System.currentTimeMillis());
+                        }
                     }
                     // MoopleDEV ItemAction: take the negative counts first, then give. Nothing of this quest
                     // change stays when the character lacks an item or has no room.
@@ -453,7 +471,7 @@ public final class ClassicQuests {
             if (reward != null) {
                 connection.releaseSavepoint(reward);
             }
-            return progress == null ? null : progress.withRewards(changes, meso, meso >= 0 ? mesoGain : 0, gains, skills, fame, fameGain);
+            return progress == null ? null : progress.withRewards(changes, meso, meso >= 0 ? mesoGain : 0, gains, skills, fame, fameGain, citizenshipContribution);
         } catch (IOException | SQLException | RuntimeException failure) {
             if (reward != null) {
                 try {
@@ -544,7 +562,7 @@ public final class ClassicQuests {
 
     /** Server-only Quest-Info-Record IDs that clients must never create, start, complete, forfeit, or overwrite. */
     public static boolean isProtectedQuestRecord(long questId) {
-        return questId == HPQ_DAILY_QUEST_ID;
+        return questId == HPQ_DAILY_QUEST_ID || questId == Citizenship.RECORD_ID;
     }
 
     /** Formats UTC calendar date + count as Nexon/MoopleDEV customData, e.g. "date=20261207;count=2". */
@@ -636,7 +654,7 @@ public final class ClassicQuests {
 
     public static List<Progress> records(Connection connection, long characterId) throws SQLException {
         List<Progress> quests = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement("SELECT quest, CASE WHEN status=2 THEN `time` ELSE NULL END, queststatusid FROM" + " queststatus WHERE characterid=? AND status IN (1,2) ORDER BY" + " quest")) {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT quest, CASE WHEN status=2 THEN `time` ELSE NULL END, queststatusid FROM" + " queststatus WHERE characterid=? AND status IN (1,2) AND quest<>" + Citizenship.RECORD_ID + " ORDER BY" + " quest")) {
             statement.setLong(1, characterId);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {

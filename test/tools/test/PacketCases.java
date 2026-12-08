@@ -203,7 +203,10 @@ final class PacketCases {
         }
         c.put("world.playerChat", () -> bytes(WORLD, "playerChat", t(L, Z, B), 42L, false, "hi there".getBytes(StandardCharsets.UTF_8)));
         c.put("world.playerChat.gm", () -> bytes(WORLD, "playerChat", t(L, Z, B), 42L, true, "Ä umlaut".getBytes(StandardCharsets.UTF_8)));
+        c.put("world.citizenshipContributionGain", () -> bytes(STATS, "citizenshipContributionGain", t(I, I), 1, 250));
         c.put("shop.confirmError", () -> bytes("tools.packets.ShopPackets", "confirm", t(I), 0x08));
+        c.put("shop.citizenshipRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipRequired", t(I), 1));
+        c.put("shop.citizenshipGradeRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipGradeRequired", t(I, I), 2, 5));
     }
 
     private static void mob(Map<String, Callable<byte[]>> c) {

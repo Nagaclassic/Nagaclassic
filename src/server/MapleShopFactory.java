@@ -77,7 +77,7 @@ public final class MapleShopFactory {
                 int npcId = rs.getInt(2);
                 List<MapleShopItem> items = new ArrayList<>();
                 try (PreparedStatement ips = c.prepareStatement(
-                        "SELECT itemid, price, position, reqitem, reqitemq FROM shopitems WHERE shopid = ? ORDER BY position ASC, shopitemid ASC")) {
+                        "SELECT itemid, price, position, reqitem, reqitemq, citizenship_discount, citizenship_town, citizenship_grade FROM shopitems WHERE shopid = ? ORDER BY position ASC, shopitemid ASC")) {
                     ips.setInt(1, shopId);
                     try (ResultSet irs = ips.executeQuery()) {
                         while (irs.next()) {
@@ -87,7 +87,10 @@ public final class MapleShopFactory {
                                     irs.getInt(2),
                                     irs.getInt(3),
                                     irs.getInt(4),
-                                    irs.getInt(5)));
+                                    irs.getInt(5),
+                                    irs.getInt(6),
+                                    irs.getInt(7),
+                                    irs.getInt(8)));
                         }
                     }
                 }

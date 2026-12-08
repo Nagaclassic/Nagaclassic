@@ -32,13 +32,20 @@ public final class MapleShopItem {
     public final int position;
     public final int reqItem;
     public final int reqItemQ;
+    public final int citizenshipDiscount;
+    public final int citizenshipTown;
+    public final int citizenshipGrade;
 
-    public MapleShopItem(int shopId, int itemId, int price, int position, int reqItem, int reqItemQ) {
+    public MapleShopItem(int shopId, int itemId, int price, int position, int reqItem, int reqItemQ,
+            int citizenshipDiscount, int citizenshipTown, int citizenshipGrade) {
         this.shopId = shopId;
         this.itemId = itemId;
         this.price = price;
         this.position = position;
         this.reqItem = reqItem;
         this.reqItemQ = reqItemQ;
+        this.citizenshipDiscount = citizenshipDiscount;
+        this.citizenshipTown = citizenshipTown;
+        this.citizenshipGrade = citizenshipGrade;
     }
 }

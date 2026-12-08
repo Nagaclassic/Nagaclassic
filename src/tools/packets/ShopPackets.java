@@ -39,6 +39,8 @@ public final class ShopPackets {
     public static final int INVENTORY_FULL = 0x03;
     public static final int ERROR = 0x08;
     public static final int UNLOCK = 0x10;
+    public static final int CITIZENSHIP_REQUIRED = 0x27;
+    public static final int CITIZENSHIP_GRADE_REQUIRED = 0x28;
 
     private ShopPackets() {
     }
@@ -112,9 +114,9 @@ public final class ShopPackets {
                 .u32(0)
                 .u8(0)
                 .text("")
-                .u32(0)
-                .u32(0)
-                .u32(0);
+                .u32(item.citizenshipDiscount)
+                .u32(item.citizenshipTown)
+                .u32(item.citizenshipGrade);
         if (rechargeable) {
             w.u64(Double.doubleToRawLongBits(ii.getUnitPrice(itemId)));
         } else {
@@ -146,5 +148,24 @@ public final class ShopPackets {
             w.u32(0);
         }
         return w.bytes();
+    }
+
+    /** 0x055F code 0x27 (18.11 0x141FA0B10:752): u32 townId; "[Temp][Todo] %s citizenship required." */
+    public static byte[] citizenshipRequired(int townId) {
+        return new PacketWriter()
+                .opcode(SendOpcode.CONFIRM_SHOP_TRANSACTION)
+                .u8(CITIZENSHIP_REQUIRED)
+                .u32(townId)
+                .bytes();
+    }
+
+    /** 0x055F code 0x28 (18.11 0x141FA0B10:776): u32 townId, u32 grade; "%s Citizenship grade %d or higher required." */
+    public static byte[] citizenshipGradeRequired(int townId, int grade) {
+        return new PacketWriter()
+                .opcode(SendOpcode.CONFIRM_SHOP_TRANSACTION)
+                .u8(CITIZENSHIP_GRADE_REQUIRED)
+                .u32(townId)
+                .u32(grade)
+                .bytes();
     }
 }

@@ -19,7 +19,8 @@ public enum MapleQuestRequirementType {
     /** Markers without a condition: an empty node of 1001, and the client's own start of 7707. */
     JOB_GL("job_GL"), NORMAL_AUTO_START("normalAutoStart"),
     /** Event period (yyyyMMddHHmm); the _t variants carry the same values in the exported data. */
-    START("start"), END("end"), START_T("start_t"), END_T("end_t");
+    START("start"), END("end"), START_T("start_t"), END_T("end_t"),
+    CITIZENSHIP_TOWN("citizenshipTown"), CITIZENSHIP_GRADE("citizenshipGrade");
 
     private final String wzName;
 

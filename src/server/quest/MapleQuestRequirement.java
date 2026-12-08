@@ -94,6 +94,13 @@ public final class MapleQuestRequirement {
             case JOB_GL:
             case NORMAL_AUTO_START:
                 return true;
+            case CITIZENSHIP_TOWN:
+                return Citizenship.loadAccount(connection, character.accountId).isActiveTown(value(data));
+            case CITIZENSHIP_GRADE: {
+                Citizenship.State cit = Citizenship.loadAccount(connection, character.accountId);
+                int activeTown = cit.activeTown();
+                return activeTown != 0 && cit.grade(activeTown) >= value(data);
+            }
             default:
                 // Other scripts and conditions need their own handlers.
                 return false;

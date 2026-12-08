@@ -110,13 +110,34 @@ public final class MapleShop {
             }
             grantQty = quantity;
         }
-        long totalCost = (long) entry.price * quantity;
         long totalReq = (long) entry.reqItemQ * quantity;
-        if (totalCost < 0 || totalCost > GameRuntimeStore.MAX_MESO || totalReq > Integer.MAX_VALUE) {
+        if (entry.price < 0 || totalReq > Integer.MAX_VALUE) {
             c.announce(ShopPackets.confirm(ShopPackets.NOT_ENOUGH_MESOS), "local_shop_overflow");
             return;
         }
         run(c, "buy", ShopPackets.ERROR, (connection, chr) -> {
+            int unitPrice = entry.price;
+            boolean needCitizenship = server.quest.Citizenship.isValidTown(entry.citizenshipTown);
+            boolean canDiscount = !rechargeable && server.quest.Citizenship.isValidTown(entry.citizenshipDiscount)
+                    && 70L * entry.price >= 100L * Math.max(0, ii.getPrice(itemId));
+            if (needCitizenship || canDiscount) {
+                server.quest.Citizenship.State cit = server.quest.Citizenship.loadAccount(connection, chr.accountId);
+                if (needCitizenship) {
+                    if (!cit.isActiveTown(entry.citizenshipTown)) {
+                        throw new Refused(ShopPackets.citizenshipRequired(entry.citizenshipTown));
+                    }
+                    if (entry.citizenshipGrade > 0 && cit.grade(entry.citizenshipTown) < entry.citizenshipGrade) {
+                        throw new Refused(ShopPackets.citizenshipGradeRequired(entry.citizenshipTown, entry.citizenshipGrade));
+                    }
+                }
+                if (canDiscount) {
+                    unitPrice = server.quest.Citizenship.discountedShopPrice(cit, entry.citizenshipDiscount, unitPrice);
+                }
+            }
+            long totalCost = (long) unitPrice * quantity;
+            if (totalCost < 0 || totalCost > GameRuntimeStore.MAX_MESO) {
+                throw new Refused(ShopPackets.NOT_ENOUGH_MESOS);
+            }
             long newMeso = GameRuntimeStore.gainMeso(connection, chr.id, -totalCost);
             if (newMeso < 0) {
                 throw new Refused(ShopPackets.NOT_ENOUGH_MESOS);
@@ -291,10 +312,14 @@ public final class MapleShop {
     }
 
     private static final class Refused extends Exception {
-        final int code;
+        final byte[] packet;
 
         Refused(int code) {
-            this.code = code;
+            this(ShopPackets.confirm(code));
+        }
+
+        Refused(byte[] packet) {
+            this.packet = packet;
         }
     }
 
@@ -311,7 +336,7 @@ public final class MapleShop {
                 }
             });
         } catch (Refused refused) {
-            c.announce(ShopPackets.confirm(refused.code), "local_shop_" + op + "_refused");
+            c.announce(refused.packet, "local_shop_" + op + "_refused");
             return;
         } catch (Exception ex) {
             LOG.log(Level.WARNING, "Shop " + op + " failed for shop " + shopId, ex);

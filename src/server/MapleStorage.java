@@ -73,7 +73,8 @@ public final class MapleStorage {
         if (!c.getGameSession().inField() || !c.getGameSession().npcOnMap(npcId)) {
             throw new IllegalArgumentException("Storage keeper is not on the map: " + npcId);
         }
-        MapleStorage window = new MapleStorage(c, npcId, storeFee(npcId));
+        int fee = storeFee(npcId, c.getPlayer().getRecord().accountId);
+        MapleStorage window = new MapleStorage(c, npcId, fee);
         byte[] packet = window.transaction((connection, chr, storage) -> {
             Answer answer = new Answer();
             answer.storage = StoragePackets.open(npcId, storage);
@@ -83,10 +84,18 @@ public final class MapleStorage {
         c.announce(packet, "local_storage_open");
     }
 
-    /** Npc.wz info/trunkPut, the fee for storing one item or stack; taking out is free (no NPC has trunkGet). */
-    private static int storeFee(int npcId) throws IOException {
+    /** Npc.wz info/trunkPut with active citizenshipTown discount (5% * grade, 18.11 0x14214D310 -> 0x140327F40); taking out is free. */
+    private static int storeFee(int npcId, long accountId) throws Exception {
         MapleData info = MapleDataTool.child(MapleDataProviderFactory.getImage("Npc.wz", String.format(java.util.Locale.ROOT, "%07d.img", npcId)), "info");
-        return info == null ? 0 : Math.max(0, MapleDataTool.getValueInt(info, "trunkPut", 0));
+        if (info == null) {
+            return 0;
+        }
+        int baseFee = Math.max(0, MapleDataTool.getValueInt(info, "trunkPut", 0));
+        int npcTown = MapleDataTool.getValueInt(info, "citizenshipTown", 0);
+        if (baseFee <= 0 || !server.quest.Citizenship.isValidTown(npcTown)) {
+            return baseFee;
+        }
+        return server.quest.Citizenship.discountedStorageFee(server.quest.Citizenship.loadAccount(accountId), npcTown, baseFee);
     }
 
     public int getNpcId() {

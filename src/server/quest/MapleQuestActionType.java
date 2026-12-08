@@ -6,7 +6,8 @@ package server.quest;
  * the quest action fail rather than silently skipping a reward.
  */
 public enum MapleQuestActionType {
-    UNDEFINED(null), EXP("exp"), ITEM("item"), MESO("money"), SKILL("skill"), NEXTQUEST("nextQuest"), FAME("pop");
+    UNDEFINED(null), EXP("exp"), ITEM("item"), MESO("money"), SKILL("skill"), NEXTQUEST("nextQuest"), FAME("pop"),
+    CITIZENSHIP_CONTR("citizenshipContr");
 
     private final String wzName;
 

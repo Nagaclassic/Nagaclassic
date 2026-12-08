@@ -126,6 +126,11 @@ public final class StatPackets {
         return new PacketWriter().opcode(SendOpcode.GAME_MESSAGE).u8(5).u32(gain).bytes();
     }
 
+    /** GAME_MESSAGE 35 (client 0x142D5436A -> 0x142DA65E0): u8 townId, u32 contribution; "You have gained %s Contribution (+%d)". */
+    public static byte[] citizenshipContributionGain(int townId, int contribution) {
+        return new PacketWriter().opcode(SendOpcode.GAME_MESSAGE).u8(35).u8(townId).u32(contribution).bytes();
+    }
+
     public static byte[] experienceProgress(GameRuntimeStore.Snapshot state, boolean leveled) {
         if (!leveled) {
             return runtimeStats(state, GameRuntimeStore.Column.EXPERIENCE);

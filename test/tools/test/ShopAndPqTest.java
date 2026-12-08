@@ -69,7 +69,7 @@ public final class ShopAndPqTest {
 
     private static final Pattern SHOP_ROW = Pattern.compile("\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)");
     private static final Pattern SHOP_ITEM_ROW = Pattern.compile(
-            "\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)");
+            "\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)");
 
     private static int checks;
 
@@ -84,6 +84,7 @@ public final class ShopAndPqTest {
         testReactorPacketsAndStatsWithTempWz();
         testEventScriptsAndPqNpcScripts();
         testQuestProtocolFixes();
+        testCitizenshipCore();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -165,7 +166,10 @@ public final class ShopAndPqTest {
                                     Integer.parseInt(m.group(3)),
                                     Integer.parseInt(m.group(4)),
                                     Integer.parseInt(m.group(5)),
-                                    Integer.parseInt(m.group(6))));
+                                    Integer.parseInt(m.group(6)),
+                                    Integer.parseInt(m.group(7)),
+                                    Integer.parseInt(m.group(8)),
+                                    Integer.parseInt(m.group(9))));
                 }
             }
             if (clean.endsWith(";")) {
@@ -204,6 +208,23 @@ public final class ShopAndPqTest {
             }
         }
         check(foundSubi, "Dr. Faymus (410) sells Subi Throwing-Stars (2070000)");
+
+        int discountTags = 0;
+        int lockTags = 0;
+        for (List<MapleShopItem> list : itemsByShop.values()) {
+            for (MapleShopItem item : list) {
+                if (item.citizenshipDiscount > 0) {
+                    discountTags++;
+                }
+                if (item.citizenshipTown > 0) {
+                    lockTags++;
+                    check(item.citizenshipGrade >= 2 && item.citizenshipGrade <= 10,
+                            "Shop item lock grade range: " + item.shopId + "/" + item.itemId);
+                }
+            }
+        }
+        checkEquals(13, discountTags, "Citizenship discounted shopitems count");
+        checkEquals(90, lockTags, "Citizenship grade-locked shopitems count");
     }
 
     private static void testShopPricingMath() {
@@ -237,9 +258,9 @@ public final class ShopAndPqTest {
                     + "</imgdir>\n");
 
             List<MapleShopItem> entries = Arrays.asList(
-                    new MapleShopItem(410, 2000000, 50, 1, 0, 0),
-                    new MapleShopItem(410, 2070000, 500, 2, 0, 0),
-                    new MapleShopItem(410, 1002000, 800, 3, 0, 0));
+                    new MapleShopItem(410, 2000000, 50, 1, 0, 0, 0, 0, 0),
+                    new MapleShopItem(410, 2070000, 500, 2, 0, 0, 0, 0, 0),
+                    new MapleShopItem(410, 1002000, 800, 3, 0, 0, 0, 0, 0));
             MapleItemInformationProvider ii = MapleItemInformationProvider.getInstance();
             checkEquals(25, ii.getPrice(2000000), "Red Potion info/price");
             check(Math.abs(ii.getUnitPrice(2070000) - 0.3) < 1e-6, "Subi unitPrice");
@@ -864,6 +885,13 @@ public final class ShopAndPqTest {
             writeXml(questDir.resolve("7707.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
                     + "<imgdir name=\"7707.img\"><imgdir name=\"QuestInfo\"><int name=\"autoStart\" value=\"1\"/><int name=\"disableAtNPC\" value=\"1\"/></imgdir>"
                     + "<imgdir name=\"Check\"><imgdir name=\"0\"><int name=\"npc\" value=\"9010000\"/><string name=\"startscript\" value=\"q7707s\"/></imgdir></imgdir></imgdir>");
+            writeXml(questDir.resolve("506999.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<imgdir name=\"506999.img\"><imgdir name=\"Check\">"
+                    + "<imgdir name=\"0\"><int name=\"npc\" value=\"235\"/><int name=\"citizenshipTown\" value=\"1\"/><int name=\"citizenshipGrade\" value=\"3\"/></imgdir>"
+                    + "<imgdir name=\"1\"><int name=\"npc\" value=\"235\"/></imgdir>"
+                    + "</imgdir><imgdir name=\"Act\"><imgdir name=\"1\">"
+                    + "<imgdir name=\"citizenshipContr\"><int name=\"town\" value=\"1\"/><string name=\"amountFormula\" value=\"100 + ( ( citizenshipGrade - 1 ) x 25 )\"/></imgdir>"
+                    + "</imgdir></imgdir></imgdir>");
 
             check(server.quest.MapleQuest.getInstance(500090L).isInPeriod(), "UTC active quest period passes");
             check(!server.quest.MapleQuest.getInstance(500091L).isInPeriod(), "UTC future quest period rejected");
@@ -922,6 +950,84 @@ public final class ShopAndPqTest {
                 scripting.npc.NPCScriptManager.dispose(qClient);
             }
         });
+    }
+
+    private static void testCitizenshipCore() throws Exception {
+        for (int g = 1; g <= 10; g++) {
+            checkEquals(100 + (g - 1) * 25,
+                    server.quest.Citizenship.evalFormula("100 + ( ( citizenshipGrade - 1 ) x 25 )", g),
+                    "Citizenship formula grade " + g);
+        }
+
+        server.quest.Citizenship.State hene3 = server.quest.Citizenship.State.parse("st1=1;gr1=3;ct1=3600;st2=0;gr2=0;ct2=0");
+        server.quest.Citizenship.State kern1 = server.quest.Citizenship.State.parse("st1=0;gr1=0;ct1=0;st2=1;gr2=1;ct2=0");
+        server.quest.Citizenship.State kern10 = server.quest.Citizenship.State.parse("st1=0;gr1=0;ct1=0;st2=1;gr2=10;ct2=8500");
+
+        checkEquals(32, server.quest.Citizenship.discountedShopPrice(hene3, 1, 35), "Henesys grade 3 Pet Food 35 -> 32");
+        checkEquals(27, server.quest.Citizenship.discountedShopPrice(hene3, 1, 30), "Henesys grade 3 Doofus Pet Food 30 -> 27");
+        checkEquals(33, server.quest.Citizenship.discountedShopPrice(kern1, 2, 35), "Kerning grade 1 Pet Food 35 -> 33");
+        checkEquals(750, server.quest.Citizenship.discountedShopPrice(kern10, 2, 1000), "Grade 10 shop discount 25%");
+        checkEquals(35, server.quest.Citizenship.discountedShopPrice(hene3, 2, 35), "Wrong town gets no shop discount");
+        checkEquals(35, server.quest.Citizenship.discountedShopPrice(server.quest.Citizenship.State.EMPTY, 1, 35), "Non-citizen gets no shop discount");
+
+        checkEquals(95, server.quest.Citizenship.discountedStorageFee(kern1, 2, 100), "Grade 1 storage fee 5% off");
+        checkEquals(50, server.quest.Citizenship.discountedStorageFee(kern10, 2, 100), "Grade 10 storage fee 50% off");
+        checkEquals(100, server.quest.Citizenship.discountedStorageFee(hene3, 2, 100), "Wrong town storage fee unchanged");
+
+        check(server.quest.ClassicQuests.isProtectedQuestRecord(server.quest.Citizenship.RECORD_ID),
+                "510000 is protected quest record");
+        FakeJdbc forfeitDb = new FakeJdbc();
+        check(!server.quest.ClassicQuests.forfeit(forfeitDb.connection(), 42L, server.quest.Citizenship.RECORD_ID).forfeited,
+                "510000 cannot be forfeited");
+        checkEquals(0, forfeitDb.log.size(), "Protected 510000 forfeit executes no SQL");
+
+        FakeJdbc capDb = new FakeJdbc()
+                .rows("SELECT r.progress FROM questprogress", new Object[] { "st1=1;gr1=1;ct1=1400;st2=0;gr2=0;ct2=0" })
+                .updates("INSERT INTO queststatus", 1)
+                .updates("INSERT INTO questprogress", 1)
+                .updates("UPDATE questprogress", 1);
+        server.quest.Citizenship.ContributionResult capRes = server.quest.Citizenship.addContribution(
+                capDb.connection(), 42L, 9L, 1, 500, 123456L);
+        checkEquals(100, capRes.gained, "Contribution capped at grade 2 threshold 1500");
+        checkEquals(1500, capRes.state.contribution(1), "Updated contribution stored at 1500");
+
+        MapleItemInformationProvider ii = MapleItemInformationProvider.getInstance();
+        byte[] shopPkt = ShopPackets.openShop(212, Collections.singletonList(
+                new MapleShopItem(212, 2000000, 50, 1, 0, 0, 1, 1, 4)), ii);
+        byte[] citBlock = new byte[12];
+        ByteBuffer.wrap(citBlock).order(ByteOrder.LITTLE_ENDIAN).putInt(1).putInt(1).putInt(4);
+        check(indexOf(shopPkt, citBlock) > 0, "OpenShop encodes citizenshipDiscount/Town/Grade (+256/+260/+264)");
+
+        client.CharacterStore.Stored stored = (client.CharacterStore.Stored) PacketCases.stored(42L);
+        Map<Integer, String> exMap = new LinkedHashMap<>();
+        exMap.put((int) server.quest.Citizenship.RECORD_ID, hene3.format());
+        byte[] charData = (byte[]) Reflect.call("tools.packets.FieldEntryPackets", "fullData",
+                Reflect.t(byte[].class, Map.class, List.class, int.class, Map.class, List.class, boolean.class, List.class, long.class, Map.class, Map.class),
+                stored.record(), Collections.emptyMap(), Collections.emptyList(), 24, Collections.emptyMap(), Collections.emptyList(),
+                false, Collections.emptyList(), 0L, exMap, Collections.emptyMap());
+        check(indexOf(charData, hene3.format().getBytes(StandardCharsets.US_ASCII)) > 0,
+                "FieldEntryPackets Mask 16 encodes QuestRecordEx 510000");
+
+        FakeJdbc nonCitDb = new FakeJdbc()
+                .rows("SELECT r.progress FROM questprogress", new Object[] { kern1.format() });
+        check(Reflect.call("server.quest.ClassicQuests", "apply",
+                Reflect.t(java.sql.Connection.class, client.CharacterStore.Stored.class, long.class, long.class, boolean.class),
+                nonCitDb.connection(), stored, 506999L, 235L, false) == null,
+                "citizenshipTown requirement blocks wrong-town start");
+
+        FakeJdbc activeDb = new FakeJdbc()
+                .rows("SELECT r.progress FROM questprogress", new Object[] { hene3.format() })
+                .rows("SELECT quest, CASE WHEN status=2", new Object[] { 506999L, null, 77L })
+                .updates("UPDATE queststatus", 1)
+                .updates("INSERT INTO queststatus", 1)
+                .updates("INSERT INTO questprogress", 1)
+                .updates("UPDATE questprogress", 1);
+        server.quest.ClassicQuests.Progress done = (server.quest.ClassicQuests.Progress) Reflect.call("server.quest.ClassicQuests", "apply",
+                Reflect.t(java.sql.Connection.class, client.CharacterStore.Stored.class, long.class, long.class, boolean.class),
+                activeDb.connection(), stored, 506999L, 235L, true);
+        check(done != null && done.citizenshipContribution != null, "Quest citizenshipContr completes cleanly");
+        checkEquals(150, done.citizenshipContribution.gained, "Grade 3 formula grants 150 contribution");
+        checkEquals(3750, done.citizenshipContribution.state.contribution(1), "New contribution 3600 + 150 = 3750");
     }
 
     private static void writeXml(Path file, String content) throws IOException {
