@@ -608,6 +608,20 @@ public class MapleCharacter implements MapleMapObject {
     private final Map<Integer, BuffHolder> effects = new java.util.LinkedHashMap<>();
     private final Map<Integer, Long> cooldowns = new java.util.HashMap<>();
     private boolean effectsClosed, effectsHidden;
+    private final java.util.Set<Long> recentWhisperers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Records that senderId sent a whisper so a client-side block notification (0x22) can reply. */
+    public void noteWhisperFrom(long senderId) {
+        if (recentWhisperers.size() > 64) {
+            recentWhisperers.clear();
+        }
+        recentWhisperers.add(senderId);
+    }
+
+    /** Consumes a pending whisper sender ID for client-side block reply verification. */
+    public boolean consumeWhisperFrom(long senderId) {
+        return recentWhisperers.remove(senderId);
+    }
 
     /** One packet for the local client (foreign false) or for the others on the map. */
     private static final class Outgoing {

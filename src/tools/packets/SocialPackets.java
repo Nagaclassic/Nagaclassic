@@ -21,7 +21,9 @@ public final class SocialPackets {
     private SocialPackets() {
     }
 
-    private static final int BUDDY_STATUS = 0x27, BUDDY_LOCATION_REPLY = 0x48;
+    private static final int BUDDY_STATUS = 0x27, FIND_RESULT = 0x09, WHISPER_ACK = 0x0A,
+            WHISPER_RECEIVE = 0x12, WHISPER_BLOCKED = 0x22, BUDDY_LOCATION_REPLY = 0x48,
+            WHISPER_WARNING_ACK = 0x8A, WHISPER_WARNING_RECEIVE = 0x92;
     private static final int BUDDY_LIST = 0x15, BUDDY_INVITE = 0x1a, BUDDY_BYTES = 0x149;
     private static final int PARTY_CREATED = 0x0e, PARTY_MAX_MEMBERS = 6;
 
@@ -29,9 +31,47 @@ public final class SocialPackets {
         return new PacketWriter().opcode(SendOpcode.BUDDY_RESULT).u8(BUDDY_STATUS).u32(hidden ? 1 : 0).bytes();
     }
 
+    /** C2S 0x44 buddy location UI result (0x48 @ 0x14184AFD0 case 0). */
     public static byte[] buddyLocationResult(String name, int kind, long location) {
-        return new PacketWriter().opcode(SendOpcode.BUDDY_LOCATION_RESULT).u8(BUDDY_LOCATION_REPLY)
+        return locationResult(BUDDY_LOCATION_REPLY, name, kind, location);
+    }
+
+    /** C2S 0x05 /find chat result (0x09 @ 0x14184AFD0 case 0). */
+    public static byte[] findResult(String name, int kind, long location) {
+        return locationResult(FIND_RESULT, name, kind, location);
+    }
+
+    private static byte[] locationResult(int mode, String name, int kind, long location) {
+        return new PacketWriter().opcode(SendOpcode.BUDDY_LOCATION_RESULT).u8(mode)
                                  .text(name).u8(kind).u32(location).bytes();
+    }
+
+    /** Whisper send confirmation or miss (0x0A / 0x8A @ 0x14184AFD0 case 1). */
+    public static byte[] whisperAck(boolean warning, String target, boolean found, boolean suppressHistory) {
+        return new PacketWriter().opcode(SendOpcode.BUDDY_LOCATION_RESULT)
+                                 .u8(warning ? WHISPER_WARNING_ACK : WHISPER_ACK)
+                                 .u8(suppressHistory ? 1 : 0).text(target).u8(found ? 1 : 0).bytes();
+    }
+
+    /** Incoming whisper message (0x12 @ 0x14184AFD0 case 2; trailing item link @ 0x140962C20 and balloon @ 0x140965F50). */
+    public static byte[] whisperReceive(long senderId, String senderName, int channel, boolean gameMaster, String message) {
+        PacketWriter w = new PacketWriter().opcode(SendOpcode.BUDDY_LOCATION_RESULT)
+                                           .u8(WHISPER_RECEIVE).u32(senderId).text(senderName).u32(0)
+                                           .u8(channel & 0xff).u8(gameMaster ? 1 : 0).text(message);
+        FieldPackets.writeEmptyItemLink(w);
+        return w.u32(0).bytes();
+    }
+
+    /** Whisper blocked or unavailable reply (0x22 @ 0x14184AFD0 case 3). */
+    public static byte[] whisperBlocked(String target, boolean notFound) {
+        return new PacketWriter().opcode(SendOpcode.BUDDY_LOCATION_RESULT)
+                                 .u8(WHISPER_BLOCKED).text(target).u8(notFound ? 1 : 0).bytes();
+    }
+
+    /** Incoming GM macro-warning whisper balloon (0x92 @ 0x14184AFD0 case 4). */
+    public static byte[] whisperWarningReceive(String senderName, String message) {
+        return new PacketWriter().opcode(SendOpcode.BUDDY_LOCATION_RESULT)
+                                 .u8(WHISPER_WARNING_RECEIVE).text(senderName).u8(0).text(message).bytes();
     }
 
     public static PacketWriter partyPacket(int action) {

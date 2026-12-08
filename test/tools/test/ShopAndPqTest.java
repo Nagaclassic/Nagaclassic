@@ -86,6 +86,7 @@ public final class ShopAndPqTest {
         testQuestProtocolFixes();
         testCitizenshipCore();
         testCitizenshipDialogueAndScripts();
+        testWhisperAndFindProtocol();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -1447,5 +1448,149 @@ public final class ShopAndPqTest {
                 walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
             }
         }
+    }
+
+    private static void testWhisperAndFindProtocol() throws Exception {
+        client.CharacterStore.Stored aliceStored = makeStored(42L, 9L, "Alice", 100000000L, false);
+        client.CharacterStore.Stored bobStored = makeStored(62L, 10L, "Bob", 104000000L, true);
+
+        List<byte[]> aliceOut = new ArrayList<>();
+        List<byte[]> bobOut = new ArrayList<>();
+        client.MapleClient aliceClient = new client.MapleClient((b, r) -> aliceOut.add(b), m -> { }, 0, 0, 0);
+        client.MapleCharacter alice = new client.MapleCharacter(aliceClient, aliceStored);
+        net.server.channel.ClassicGameSession aliceSession = new net.server.channel.ClassicGameSession(
+                alice, 0, (p, r) -> aliceOut.add(p));
+        aliceClient.setGameSession(aliceSession);
+        aliceClient.setLoggedIn(true);
+
+        client.MapleClient bobClient = new client.MapleClient((b, r) -> bobOut.add(b), m -> { }, 0, 1, 0);
+        client.MapleCharacter bob = new client.MapleCharacter(bobClient, bobStored);
+        net.server.channel.ClassicGameSession bobSession = new net.server.channel.ClassicGameSession(
+                bob, 1, (p, r) -> bobOut.add(p));
+        bobClient.setGameSession(bobSession);
+        bobClient.setLoggedIn(true);
+
+        net.server.PlayerStorage storage = net.server.world.World.getInstance(0).getPlayerStorage();
+        net.MaplePacketHandler handler = net.PacketProcessor.getProcessor(0, 0)
+                .getHandler(RecvOpcode.BUDDY_LOCATION_REQUEST.getValue());
+        net.MaplePacketHandler adminHandler = net.PacketProcessor.getProcessor(0, 0)
+                .getHandler(RecvOpcode.ADMIN_COMMAND.getValue());
+
+        FakeJdbc jdbc = new FakeJdbc()
+                .rowsFor("SELECT gm FROM accounts", 10L, new Object[] { true })
+                .rows("SELECT gm FROM accounts", new Object[] { false });
+        withFakeDatabase(jdbc::connection, () -> {
+            storage.addPlayer(alice);
+            storage.addPlayer(bob);
+            try {
+                // 1. /find cross-channel -> kind=3, channel=1
+                aliceOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x05).u32(1).text("bob").bytes()), aliceClient);
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0),
+                        tools.packets.SocialPackets.findResult("Bob", 3, 1)),
+                        "/find cross-channel returns mode 0x09 kind=3 channel=1");
+
+                // 2. /find Cash Shop -> kind=2, location=0
+                java.lang.reflect.Field cashShopField = net.server.channel.ClassicGameSession.class.getDeclaredField("cashShop");
+                cashShopField.setAccessible(true);
+                cashShopField.setBoolean(bobSession, true);
+                aliceOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x05).u32(2).text("Bob").bytes()), aliceClient);
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0),
+                        tools.packets.SocialPackets.findResult("Bob", 2, 0)),
+                        "/find in Cash Shop returns kind=2 location=0");
+
+                // Whisper while target is in Cash Shop -> miss (found=0)
+                aliceOut.clear();
+                bobOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x06).u32(3).text("Bob").text("hi cs").bytes()), aliceClient);
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0),
+                        tools.packets.SocialPackets.whisperAck(false, "Bob", false, true)),
+                        "Whisper to Cash Shop player fails with found=0");
+                check(bobOut.isEmpty(), "Cash Shop player receives no whisper packet");
+                cashShopField.setBoolean(bobSession, false);
+
+                // 3. /find hidden GM -> kind=4, location=0
+                bobSession.setBuddyHidden(true);
+                aliceOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x05).u32(4).text("Bob").bytes()), aliceClient);
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0),
+                        tools.packets.SocialPackets.findResult("Bob", 4, 0)),
+                        "/find hidden GM returns kind=4 not found");
+                bobSession.setBuddyHidden(false);
+
+                // 4. Normal whisper delivery across channels + client-side block bounce (0x22)
+                aliceOut.clear();
+                bobOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x06).u32(5).text("bob").text("hello").bytes()), aliceClient);
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0),
+                        tools.packets.SocialPackets.whisperAck(false, "Bob", true, false)),
+                        "Whisper ack sets found=1 and preserves history");
+                check(bobOut.size() == 1 && Arrays.equals(bobOut.get(0),
+                        tools.packets.SocialPackets.whisperReceive(42L, "Alice", 0, false, "hello")),
+                        "Whisper receive encodes senderId, channel s8, gmFlag, msg, empty item link and balloon 0");
+
+                // Block bounce 0x22 succeeds once for recent sender, rejects replay
+                aliceOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x22).u32(6).text("Alice").bytes()), bobClient);
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0),
+                        tools.packets.SocialPackets.whisperBlocked("Bob", false)),
+                        "Whisper 0x22 block bounce delivers 0x22 with notFound=0");
+                aliceOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x22).u32(7).text("Alice").bytes()), bobClient);
+                check(aliceOut.isEmpty(), "Duplicate/spoofed 0x22 bounce is ignored");
+
+                // 5. GM warning whisper (0x86): rejected for non-GM, delivered for GM
+                aliceClient.setPacketHandled(true);
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x86).u32(8).text("Bob").text("warn").bytes()), aliceClient);
+                check(!aliceClient.isPacketHandled(), "0x86 warning whisper rejected for non-GM");
+
+                bobOut.clear();
+                aliceOut.clear();
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.BUDDY_LOCATION_REQUEST).u8(0x86).u32(9).text("Alice").text("macro check").bytes()), bobClient);
+                check(bobOut.size() == 1 && Arrays.equals(bobOut.get(0),
+                        tools.packets.SocialPackets.whisperAck(true, "Alice", true, false)),
+                        "GM 0x86 sends 0x8A ack");
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0),
+                        tools.packets.SocialPackets.whisperWarningReceive("Bob", "macro check")),
+                        "GM 0x86 delivers 0x92 balloon");
+
+                // 6. Teil 1 GM subcommand IDs + /setimmune (335) silently ignored in default without disconnect
+                check(constants.GmCommandId.SET_APPEARANCE == 0x0151
+                        && constants.GmCommandId.CHASE_CHARACTER == 0x018A
+                        && constants.GmCommandId.SET_HP == 0x019C
+                        && constants.GmCommandId.SET_MP == 0x019D,
+                        "GmCommandId constants match verified client values");
+                bobClient.setPacketHandled(true);
+                bobOut.clear();
+                adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.ADMIN_COMMAND).u32(335).u8(1).bytes()), bobClient);
+                check(bobClient.isPacketHandled() && bobOut.isEmpty(),
+                        "ADMIN_COMMAND 335 (/setimmune) falls into default silently");
+            } finally {
+                storage.removePlayer(alice);
+                storage.removePlayer(bob);
+            }
+        });
+    }
+
+    private static client.CharacterStore.Stored makeStored(long id, long accountId, String name, long map, boolean gm) throws Exception {
+        Object base = PacketCases.stored(id);
+        Object runtime = base.getClass().getField("runtime").get(base);
+        return (client.CharacterStore.Stored) Reflect.make("client.CharacterStore$Stored",
+                Reflect.t(long.class, long.class, String.class, int.class, long.class, int.class, int.class,
+                        int.class, int.class, Map.class, Map.class, Class.forName("client.GameRuntimeStore$Snapshot"),
+                        boolean.class, int.class),
+                id, accountId, name, 33, map, 0, 1, 20000, 30000,
+                Collections.emptyMap(), Collections.emptyMap(), runtime, gm, 0);
     }
 }
