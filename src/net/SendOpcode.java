@@ -52,6 +52,7 @@ public enum SendOpcode implements Opcode {
     GAME_MESSAGE,
     PARTY_RESULT,
     BUDDY_RESULT,
+    GROUP_CHAT,
     BUDDY_LOCATION_RESULT,
     RETURN_TO_LOGIN,
     CASH_ITEM_USE_RESULT,

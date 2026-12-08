@@ -202,6 +202,59 @@ public final class MapleParty {
         }
     }
 
+    /** Leader expels a party member (/partyexpel; PARTY_LEFT kicked=1 -> SP[267]/SP[270]). */
+    public static void expel(ClassicGameSession session, long targetId) throws IOException {
+        CharacterStore.Stored requester = session.currentCharacter();
+        if (requester.id == targetId) {
+            return;
+        }
+        byte[] result;
+        CharacterStore.Stored kicked;
+        List<ClassicGameSession> peers;
+        synchronized (LOCK) {
+            MapleParty party = PARTIES.get(requester.id);
+            if (party == null || party.leader != requester.id) {
+                return;
+            }
+            kicked = party.members.remove(targetId);
+            if (kicked == null) {
+                return;
+            }
+            PARTIES.remove(targetId);
+            peers = peers(party, targetId);
+            result = snapshot(SocialPackets.partyPacket(PARTY_LEFT).u32(kicked.id).u8(1).u8(1).text(kicked.name), party);
+        }
+        ClassicGameSession kickedSession = World.getInstance(0).getGameSession(targetId);
+        if (kickedSession != null) {
+            sendPeer(kickedSession, result, "local_party_expelled");
+            EventScriptManager.left(kickedSession);
+        }
+        for (ClassicGameSession peer : peers) {
+            sendPeer(peer, result, "local_party_expelled");
+        }
+    }
+
+    /** Broadcasts party chat (/p / GroupChat kind=1) to the sender and online party members. */
+    public static void broadcastChat(ClassicGameSession session, String message) throws IOException {
+        CharacterStore.Stored sender = session.currentCharacter();
+        byte[] packet;
+        List<ClassicGameSession> peers;
+        synchronized (LOCK) {
+            MapleParty party = PARTIES.get(sender.id);
+            if (party == null) {
+                return;
+            }
+            peers = peers(party, sender.id);
+            packet = SocialPackets.groupChat(SocialPackets.GROUP_CHAT_PARTY, sender.accountId, sender.id, sender.name, message);
+        }
+        session.sendSocial(packet, "local_party_chat");
+        for (ClassicGameSession peer : peers) {
+            if (!peer.isInCashShop()) {
+                sendPeer(peer, packet, "local_party_chat");
+            }
+        }
+    }
+
     /** Stable party IDs for damage/EXP snapshots; does not acquire any character/session/map monitor. */
     public static Map<Long, Integer> partyIds(java.util.Collection<Long> characterIds) {
         synchronized (LOCK) {

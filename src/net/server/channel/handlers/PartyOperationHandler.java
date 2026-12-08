@@ -17,7 +17,7 @@ import tools.data.input.SeekableLittleEndianAccessor;
  */
 public final class PartyOperationHandler extends AbstractMaplePacketHandler {
 
-    private static final int PARTY_LEAVE = 1, PARTY_INVITE = 2, PARTY_CONFIGURATION = 5;
+    private static final int PARTY_LEAVE = 1, PARTY_INVITE = 2, PARTY_EXPEL = 4, PARTY_CONFIGURATION = 5;
 
     @Override
     public void handlePacket(SeekableLittleEndianAccessor slea, MapleClient c) {
@@ -46,6 +46,13 @@ public final class PartyOperationHandler extends AbstractMaplePacketHandler {
             }
         } else if (tag == PARTY_LEAVE && action == 1) {
             MapleParty.leave(session);
+        } else if (tag == PARTY_EXPEL && action == 5) {
+            // /partyexpel (0x141468DC0 -> 0x14146C200): action=5, tag=4, payload field 0 = u64 target character ID.
+            long targetId = FlatTable.longField(data, payload(data, root), 0);
+            if (targetId < 1 || targetId > 0xffffffffL) {
+                return false;
+            }
+            MapleParty.expel(session, targetId);
         } else {
             return false;
         }

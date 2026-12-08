@@ -65,6 +65,12 @@ public final class FlatTable {
         return offset == 0 ? 0 : data.get(offset) & 255;
     }
 
+    /** A u64 field, 0 if absent. */
+    public static long longField(ByteBuffer data, int table, int index) throws IOException {
+        int offset = field(data, table, index, 8);
+        return offset == 0 ? 0L : data.getLong(offset);
+    }
+
     /** A string field: u32 length, bytes, NUL; 1..maxLength bytes. */
     public static String text(ByteBuffer data, int table, int index, int maxLength) throws IOException {
         int text = field(data, table, index, 4);

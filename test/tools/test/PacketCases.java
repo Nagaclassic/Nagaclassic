@@ -247,6 +247,8 @@ final class PacketCases {
         c.put("social.buddyStatus.hidden", () -> bytes(SOCIAL, "buddyStatus", t(Z), true));
         c.put("social.buddyStatus.visible", () -> bytes(SOCIAL, "buddyStatus", t(Z), false));
         c.put("social.buddyLocationResult", () -> bytes(SOCIAL, "buddyLocationResult", t(S, I, L), "Friend", 1, 100000000L));
+        c.put("social.groupChat.buddy", () -> bytes(SOCIAL, "groupChat", t(I, L, L, S, S), 0, 9L, 42L, "Alice", "hi"));
+        c.put("social.groupChat.party", () -> bytes(SOCIAL, "groupChat", t(I, L, L, S, S), 1, 9L, 42L, "Alice", "hi"));
     }
 
     static Object cashItem(long id, int itemId, int quantity, String sender, long expiresMs) throws Exception {

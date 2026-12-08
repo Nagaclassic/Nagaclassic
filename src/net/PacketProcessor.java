@@ -51,6 +51,7 @@ import net.server.channel.handlers.PartyOperationHandler;
 import net.server.channel.handlers.DenyPartyRequestHandler;
 import net.server.channel.handlers.BuddylistModifyHandler;
 import net.server.channel.handlers.BuddyLocationHandler;
+import net.server.channel.handlers.GroupChatHandler;
 import net.server.handlers.ChangeLanguageHandler;
 import net.server.handlers.KeepAliveHandler;
 import net.server.handlers.login.CharSelectedHandler;
@@ -146,6 +147,7 @@ public final class PacketProcessor {
             registerHandler(RecvOpcode.DENY_PARTY_REQUEST, new DenyPartyRequestHandler());
             registerHandler(RecvOpcode.PLAYER_INTERACTION, new net.server.channel.handlers.PlayerInteractionHandler());
             registerHandler(RecvOpcode.BUDDYLIST_MODIFY, new BuddylistModifyHandler());
+            registerHandler(RecvOpcode.GROUP_CHAT, new GroupChatHandler());
             registerHandler(RecvOpcode.BUDDY_LOCATION_REQUEST, new BuddyLocationHandler());
             registerHandler(RecvOpcode.CLOSE_RANGE_ATTACK, new CloseRangeDamageHandler());
             registerHandler(RecvOpcode.RANGED_ATTACK, new net.server.channel.handlers.RangedAttackHandler());

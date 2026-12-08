@@ -72,6 +72,7 @@ public enum RecvOpcode implements Opcode {
     PLAYER_INTERACTION,
     ADMIN_COMMAND,
     BUDDYLIST_MODIFY,
+    GROUP_CHAT,
     BUDDY_LOCATION_REQUEST,
     LOGOUT_REQUEST,
     CHECK_CASH,

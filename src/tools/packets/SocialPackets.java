@@ -26,6 +26,7 @@ public final class SocialPackets {
             WHISPER_WARNING_ACK = 0x8A, WHISPER_WARNING_RECEIVE = 0x92;
     private static final int BUDDY_LIST = 0x15, BUDDY_INVITE = 0x1a, BUDDY_BYTES = 0x149;
     private static final int PARTY_CREATED = 0x0e, PARTY_MAX_MEMBERS = 6;
+    public static final int GROUP_CHAT_BUDDY = 0, GROUP_CHAT_PARTY = 1, GROUP_CHAT_GUILD = 2;
 
     public static byte[] buddyStatus(boolean hidden) {
         return new PacketWriter().opcode(SendOpcode.BUDDY_RESULT).u8(BUDDY_STATUS).u32(hidden ? 1 : 0).bytes();
@@ -72,6 +73,14 @@ public final class SocialPackets {
     public static byte[] whisperWarningReceive(String senderName, String message) {
         return new PacketWriter().opcode(SendOpcode.BUDDY_LOCATION_RESULT)
                                  .u8(WHISPER_WARNING_RECEIVE).text(senderName).u8(0).text(message).bytes();
+    }
+
+    /** Multi-recipient chat (0x01B7 @ 0x141849E60): kind (0=Buddy, 1=Party, 2=Guild), accountId, senderId, speaker, msg, ItemLink, 0. */
+    public static byte[] groupChat(int kind, long accountId, long senderId, String senderName, String message) {
+        PacketWriter w = new PacketWriter().opcode(SendOpcode.GROUP_CHAT)
+                                           .u8(kind).u32(accountId).u32(senderId).text(senderName).text(message);
+        FieldPackets.writeEmptyItemLink(w);
+        return w.u32(0).bytes();
     }
 
     public static PacketWriter partyPacket(int action) {

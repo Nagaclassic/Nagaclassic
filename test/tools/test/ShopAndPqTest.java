@@ -87,6 +87,7 @@ public final class ShopAndPqTest {
         testCitizenshipCore();
         testCitizenshipDialogueAndScripts();
         testWhisperAndFindProtocol();
+        testPlayerSlashCommands();
         testPetAutoPotions();
         testAdminCommands();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
@@ -119,6 +120,8 @@ public final class ShopAndPqTest {
         checkEquals(0x055E, SendOpcode.OPEN_NPC_SHOP.getValue(), "OPEN_NPC_SHOP opcode");
         checkEquals(0x055F, SendOpcode.CONFIRM_SHOP_TRANSACTION.getValue(), "CONFIRM_SHOP_TRANSACTION opcode");
         checkEquals(0x0479, SendOpcode.REACTOR_CHANGE_STATE.getValue(), "REACTOR_CHANGE_STATE opcode");
+        checkEquals(0x017B, RecvOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT recv opcode");
+        checkEquals(0x01B7, SendOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT send opcode");
         checkEquals(0x0485, SendOpcode.REACTOR_ENTER_FIELD.getValue(), "REACTOR_ENTER_FIELD opcode");
         checkEquals(0x0486, SendOpcode.REACTOR_LEAVE_FIELD.getValue(), "REACTOR_LEAVE_FIELD opcode");
     }
@@ -1786,6 +1789,136 @@ public final class ShopAndPqTest {
                         .opcode(RecvOpcode.ADMIN_COMMAND).u32(335L).u8(1).bytes()), gmClient);
                 check(gmClient.isPacketHandled() && gmOut.isEmpty(), "335 (/setimmune) ignored without reply or disconnect");
             });
+        });
+    }
+
+    private static byte[] flatPartyCreateOrExpel(int action, int tag, long targetId) {
+        byte[] buf = tag == 4 ? new byte[52] : new byte[28];
+        ByteBuffer fb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
+        fb.putInt(0, 0x10);          // root offset -> 0x10
+        // Root vtable @ 0x04 (size 10 = 0x0A, table size 12)
+        fb.putShort(4, (short) 10);
+        fb.putShort(6, (short) 12);
+        fb.putShort(8, (short) 4);   // field 0 (action): +4
+        fb.putShort(10, (short) 5);  // field 1 (tag): +5
+        fb.putShort(12, tag == 4 ? (short) 8 : (short) 0); // field 2 (payload ref): +8 or absent
+        // Root table @ 0x10
+        fb.putInt(0x10, 0x10 - 4);   // vtable backward offset -> 0x04
+        fb.put(0x14, (byte) action);
+        fb.put(0x15, (byte) tag);
+        if (tag == 4) {
+            fb.putInt(0x18, 0x10);   // forward offset from 0x18 -> 0x28
+            // Payload vtable @ 0x1C (size 6, table size 12)
+            fb.putShort(0x1C, (short) 6);
+            fb.putShort(0x1E, (short) 12);
+            fb.putShort(0x20, (short) 4); // field 0 (u64 targetId): +4
+            // Payload table @ 0x28
+            fb.putInt(0x28, 0x28 - 0x1C);
+            fb.putLong(0x2C, targetId);
+        }
+        return buf;
+    }
+
+    private static void testPlayerSlashCommands() throws Exception {
+        client.CharacterStore.Stored aliceStored = makeStored(142L, 19L, "PartyLead", 100000000L, false);
+        client.CharacterStore.Stored bobStored = makeStored(162L, 20L, "PartyMate", 100000000L, false);
+        client.CharacterStore.Stored otherStored = makeStored(182L, 21L, "Stranger", 100000000L, false);
+
+        List<byte[]> aliceOut = new ArrayList<>();
+        List<byte[]> bobOut = new ArrayList<>();
+        List<byte[]> otherOut = new ArrayList<>();
+        client.MapleClient aliceClient = new client.MapleClient((b, r) -> aliceOut.add(b), m -> { }, 0, 0, 0);
+        client.MapleClient bobClient = new client.MapleClient((b, r) -> bobOut.add(b), m -> { }, 0, 0, 0);
+        client.MapleClient otherClient = new client.MapleClient((b, r) -> otherOut.add(b), m -> { }, 0, 0, 0);
+        client.MapleCharacter alice = new client.MapleCharacter(aliceClient, aliceStored);
+        client.MapleCharacter bob = new client.MapleCharacter(bobClient, bobStored);
+        client.MapleCharacter other = new client.MapleCharacter(otherClient, otherStored);
+        net.server.channel.ClassicGameSession aliceSession = new net.server.channel.ClassicGameSession(alice, 0, (p, r) -> aliceOut.add(p));
+        net.server.channel.ClassicGameSession bobSession = new net.server.channel.ClassicGameSession(bob, 0, (p, r) -> bobOut.add(p));
+        net.server.channel.ClassicGameSession otherSession = new net.server.channel.ClassicGameSession(other, 0, (p, r) -> otherOut.add(p));
+        aliceClient.setGameSession(aliceSession);
+        aliceClient.setLoggedIn(true);
+        bobClient.setGameSession(bobSession);
+        bobClient.setLoggedIn(true);
+        otherClient.setGameSession(otherSession);
+        otherClient.setLoggedIn(true);
+
+        net.server.PlayerStorage storage = net.server.world.World.getInstance(0).getPlayerStorage();
+        net.MaplePacketHandler partyHandler = net.PacketProcessor.getProcessor(0, 0).getHandler(RecvOpcode.PARTY_OPERATION.getValue());
+        net.MaplePacketHandler groupChatHandler = net.PacketProcessor.getProcessor(0, 0).getHandler(RecvOpcode.GROUP_CHAT.getValue());
+
+        FakeJdbc jdbc = new FakeJdbc()
+                .rows("FROM buddies b JOIN characters c",
+                        new Object[] { 162L, 20L, "PartyMate", 10, 0, "Default Group", 142L, true },
+                        new Object[] { 182L, 21L, "Stranger", 10, 0, "Default Group", 142L, false });
+        withFakeDatabase(jdbc::connection, () -> {
+            storage.addPlayer(alice);
+            storage.addPlayer(bob);
+            storage.addPlayer(other);
+            try {
+                // 1. /makeparty + accept + /p party chat (GROUP_CHAT kind=1 -> 0x01B7 kind=1)
+                aliceOut.clear();
+                net.server.world.MapleParty.createOrConfigure(aliceSession, 0, new net.server.world.MapleParty.Options("Party", 1, 0));
+                int partyId = aliceOut.isEmpty() ? 0 : ByteBuffer.wrap(aliceOut.get(0)).order(ByteOrder.LITTLE_ENDIAN).getInt(3);
+                net.server.world.MapleParty.invite(aliceStored, 162L);
+                net.server.world.MapleParty.answer(bobSession, partyId, 5);
+
+                aliceOut.clear();
+                bobOut.clear();
+                otherOut.clear();
+                groupChatHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.GROUP_CHAT).u8(1).u16(1).u32(162L).text("hi party").bytes()), aliceClient);
+                byte[] expectedParty = tools.packets.SocialPackets.groupChat(1, 19L, 142L, "PartyLead", "hi party");
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0), expectedParty), "/p echoes 0x01B7 kind=1 to sender");
+                check(bobOut.size() == 1 && Arrays.equals(bobOut.get(0), expectedParty), "/p delivers 0x01B7 kind=1 to party member");
+                check(otherOut.isEmpty(), "/p never leaks to non-party member");
+
+                // 2. /b buddy chat (GROUP_CHAT kind=0 -> only accepted buddies receive)
+                aliceOut.clear();
+                bobOut.clear();
+                otherOut.clear();
+                groupChatHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.GROUP_CHAT).u8(0).u16(2).u32(162L).u32(182L).text("hi buddies").bytes()), aliceClient);
+                byte[] expectedBuddy = tools.packets.SocialPackets.groupChat(0, 19L, 142L, "PartyLead", "hi buddies");
+                check(aliceOut.size() == 1 && Arrays.equals(aliceOut.get(0), expectedBuddy), "/b echoes 0x01B7 kind=0 to sender");
+                check(bobOut.size() == 1 && Arrays.equals(bobOut.get(0), expectedBuddy), "/b delivers 0x01B7 kind=0 to accepted buddy");
+                check(otherOut.isEmpty(), "/b ignores unaccepted recipient IDs");
+
+                // 3. /g guild chat (kind=2, disabled in client) & invalid kind=9
+                aliceClient.setPacketHandled(true);
+                groupChatHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.GROUP_CHAT).u8(2).u16(0).text("guild").bytes()), aliceClient);
+                check(aliceClient.isPacketHandled(), "GROUP_CHAT kind=2 ignored cleanly");
+
+                aliceClient.setPacketHandled(true);
+                groupChatHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.GROUP_CHAT).u8(9).u16(0).text("bad").bytes()), aliceClient);
+                check(!aliceClient.isPacketHandled(), "GROUP_CHAT invalid kind=9 rejected");
+
+                // 4. Non-leader cannot /partyexpel; leader expels Bob via FlatBuffer action=5, tag=4, u64 targetId
+                aliceOut.clear();
+                bobClient.setPacketHandled(true);
+                partyHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.PARTY_OPERATION).raw(flatPartyCreateOrExpel(5, 4, 142L)).bytes()), bobClient);
+                check(aliceOut.isEmpty() && net.server.world.MapleParty.sizeOf(142L) == 2, "Non-leader cannot /partyexpel");
+
+                aliceOut.clear();
+                bobOut.clear();
+                partyHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.PARTY_OPERATION).raw(flatPartyCreateOrExpel(5, 4, 162L)).bytes()), aliceClient);
+                checkEquals(1, net.server.world.MapleParty.sizeOf(142L), "Leader /partyexpel removes member from party");
+                checkEquals(0, net.server.world.MapleParty.sizeOf(162L), "Expelled member has no party");
+                check(bobOut.size() == 1 && (bobOut.get(0)[2] & 255) == 0x10 && bobOut.get(0)[7] == 1 && bobOut.get(0)[8] == 1,
+                        "Expelled member receives PARTY_LEFT with kicked=1");
+                check(aliceOut.size() == 1 && (aliceOut.get(0)[2] & 255) == 0x10 && aliceOut.get(0)[7] == 1 && aliceOut.get(0)[8] == 1,
+                        "Remaining party receives PARTY_LEFT with kicked=1");
+
+                net.server.world.MapleParty.leave(aliceSession);
+            } finally {
+                storage.removePlayer(alice);
+                storage.removePlayer(bob);
+                storage.removePlayer(other);
+            }
         });
     }
 }

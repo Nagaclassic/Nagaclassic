@@ -129,10 +129,10 @@ final class FakeJdbc {
                         }
                     }
                     log.add("QUERY " + text + " " + parameters.values() + " -> " + rows.size() + " row(s)");
-                    return resultSet(self[0], rows);
+                    return resultSet(self[0], rows, columnIndices(text));
                 }
                 case "getGeneratedKeys":
-                    return resultSet(self[0], java.util.Collections.singletonList(new Object[] { 77L }));
+                    return resultSet(self[0], java.util.Collections.singletonList(new Object[] { 77L }), java.util.Collections.emptyMap());
                 case "getConnection":
                     return connection;
                 default:
@@ -142,7 +142,30 @@ final class FakeJdbc {
         return self[0];
     }
 
-    private static ResultSet resultSet(PreparedStatement statement, List<Object[]> rows) {
+    private static Map<String, Integer> columnIndices(String sql) {
+        String lower = sql.toLowerCase(java.util.Locale.ROOT);
+        int select = lower.indexOf("select ");
+        int from = lower.indexOf(" from ", select + 7);
+        if (select < 0 || from < 0) {
+            return java.util.Collections.emptyMap();
+        }
+        Map<String, Integer> indices = new LinkedHashMap<>();
+        String[] parts = sql.substring(select + 7, from).split(",");
+        for (int i = 0; i < parts.length; i++) {
+            String item = parts[i].trim();
+            int as = item.toLowerCase(java.util.Locale.ROOT).lastIndexOf(" as ");
+            String label = as >= 0 ? item.substring(as + 4).trim() : item;
+            int dot = label.lastIndexOf('.');
+            if (dot >= 0) {
+                label = label.substring(dot + 1);
+            }
+            label = label.replace("`", "").trim();
+            indices.put(label.toLowerCase(java.util.Locale.ROOT), i + 1);
+        }
+        return indices;
+    }
+
+    private static ResultSet resultSet(PreparedStatement statement, List<Object[]> rows, Map<String, Integer> columns) {
         int[] index = { -1 };
         boolean[] wasNull = { false };
         return (ResultSet) Proxy.newProxyInstance(FakeJdbc.class.getClassLoader(), new Class<?>[] { ResultSet.class }, (proxy, method, args) -> {
@@ -157,7 +180,9 @@ final class FakeJdbc {
                 case "getInt":
                 case "getString":
                 case "getBoolean": {
-                    Object value = rows.get(index[0])[((Integer) args[0]) - 1];
+                    int col = args[0] instanceof Integer ? (Integer) args[0]
+                            : columns.getOrDefault(args[0].toString().toLowerCase(java.util.Locale.ROOT), -1);
+                    Object value = rows.get(index[0])[col - 1];
                     wasNull[0] = value == null;
                     if (value == null) {
                         return defaultValue(method.getReturnType());
