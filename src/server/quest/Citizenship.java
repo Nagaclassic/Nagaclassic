@@ -1,11 +1,13 @@
 // Credits: NagasakiGG
 package server.quest;
 
+import client.GameRuntimeStore;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import tools.DatabaseConnection;
+import tools.packets.NpcPackets;
 
 /**
  * Account-shared Town Citizenship state stored as protected QuestRecordEx ID 510000
@@ -18,6 +20,17 @@ public final class Citizenship {
     public static final int HENESYS = 1;
     public static final int KERNING = 2;
     public static final int MAX_GRADE = 10;
+    /** Registration and grade minimum level (Source: MeowDB): Lv 12, 17, 22, ..., 57. */
+    public static final int MIN_JOIN_LEVEL = 12; // Source: MeowDB
+    /** Fee for transferring citizenship while another town is active (Source: MeowDB). */
+    public static final int TRANSFER_FEE_MESOS = 100_000; // Source: MeowDB
+
+    private static final String[] TOWN_NAMES = {"", "Henesys", "Kerning City"};
+    /** StringPool[6068..6078] (18.11 0x140327AF0). */
+    private static final String[] GRADE_NAMES = {
+        "-", "Traveler", "Visitor", "Helpful Stranger", "Recognized Guest", "Town Resident",
+        "Trusted Neighbor", "Distinguished Citizen", "Town Patron", "Guardian of the Village", "Citizen of Honor"
+    };
 
     /** Minimum contribution needed to promote into grade 2..10 (18.11 0x140328080). */
     private static final int[] GRADE_THRESHOLDS = {
@@ -101,13 +114,13 @@ public final class Citizenship {
             return st[0] == 0 && gr[0] == 0 && ct[0] == 0 && st[1] == 0 && gr[1] == 0 && ct[1] == 0;
         }
 
-        private State withContribution(int town, int nextContribution) {
+        private State withTown(int town, int nextState, int nextGrade, int nextContribution) {
             if (!isValidTown(town)) {
                 return this;
             }
             return town == HENESYS
-                    ? new State(st[0], gr[0], nextContribution, st[1], gr[1], ct[1])
-                    : new State(st[0], gr[0], ct[0], st[1], gr[1], nextContribution);
+                    ? new State(nextState, nextGrade, nextContribution, st[1], gr[1], ct[1])
+                    : new State(st[0], gr[0], ct[0], nextState, nextGrade, nextContribution);
         }
 
         public String format() {
@@ -135,8 +148,55 @@ public final class Citizenship {
         }
     }
 
+    /** Outcome of executing a Town Clerk Citizenship Contract inside a transaction. */
+    public static final class ContractResult {
+
+        public final boolean accepted;
+        public final State state;
+        public final int grade;
+        public final long meso;
+
+        ContractResult(boolean accepted, State state, int grade, long meso) {
+            this.accepted = accepted;
+            this.state = state;
+            this.grade = grade;
+            this.meso = meso;
+        }
+    }
+
     public static boolean isValidTown(int town) {
         return town == HENESYS || town == KERNING;
+    }
+
+    /** Town display name matching client 0x140327A00. */
+    public static String townName(int town) {
+        if (!isValidTown(town)) {
+            throw new IllegalArgumentException("Invalid citizenship town: " + town);
+        }
+        return TOWN_NAMES[town];
+    }
+
+    /** Grade title matching client 0x140327AF0 (StringPool 6068..6078). */
+    public static String gradeName(int grade) {
+        return grade >= 0 && grade <= MAX_GRADE ? GRADE_NAMES[grade] : GRADE_NAMES[0];
+    }
+
+    /** Required character level for grade 1..10 (Source: MeowDB). */
+    public static int levelForGrade(int grade) {
+        return grade >= 1 && grade <= MAX_GRADE ? 5 * grade + 7 : 0; // Source: MeowDB
+    }
+
+    /** Whether an active citizen can promote to the next grade (level + contribution gates). */
+    public static boolean canPromote(State state, int town, int playerLevel) {
+        if (!state.isActiveTown(town)) {
+            return false;
+        }
+        int grade = state.grade(town);
+        if (grade < 1 || grade >= MAX_GRADE) {
+            return false;
+        }
+        int nextGrade = grade + 1;
+        return playerLevel >= levelForGrade(nextGrade) && state.contribution(town) >= thresholdForGrade(nextGrade);
     }
 
     /** Minimum contribution to advance into targetGrade (2..10; 18.11 0x140328080). */
@@ -357,8 +417,55 @@ public final class Citizenship {
         if (gained == 0) {
             return new ContributionResult(town, 0, current);
         }
-        State updated = current.withContribution(town, next);
+        State updated = current.withTown(town, 1, grade, next);
         saveAccount(connection, characterId, accountId, updated, nowMs);
         return new ContributionResult(town, gained, updated);
+    }
+
+    /**
+     * Executes a Clerk citizenship contract (oath 0x43, transfer 0x44, renounce 0x46, grade update 0x47)
+     * inside the caller's transaction. Returns {@code accepted = false} with no DB writes when prerequisites fail.
+     */
+    public static ContractResult applyContract(Connection connection, int contractType, long characterId,
+            long accountId, int town, int level, long nowMs) throws SQLException {
+        if (!isValidTown(town)) {
+            throw new IllegalArgumentException("Invalid citizenship town: " + town);
+        }
+        State current = loadAccount(connection, accountId);
+        State next = null;
+        int nextGrade = current.grade(town);
+        long meso = -1L;
+        if (contractType == NpcPackets.CITIZENSHIP_OATH) {
+            if (level >= MIN_JOIN_LEVEL && current.activeTown() == 0 && current.state(town) == 0) {
+                nextGrade = 1;
+                next = current.withTown(town, 1, nextGrade, 0);
+            }
+        } else if (contractType == NpcPackets.CITIZENSHIP_TRANSFER) {
+            int oldTown = current.activeTown();
+            if (level >= MIN_JOIN_LEVEL && oldTown != 0 && oldTown != town && current.state(town) == 0) {
+                meso = GameRuntimeStore.gainMeso(connection, characterId, -TRANSFER_FEE_MESOS);
+                if (meso >= 0) {
+                    nextGrade = 1;
+                    State frozen = current.withTown(oldTown, 2, current.grade(oldTown), current.contribution(oldTown));
+                    next = frozen.withTown(town, 1, nextGrade, 0);
+                }
+            }
+        } else if (contractType == NpcPackets.CITIZENSHIP_RENOUNCE) {
+            if (current.isActiveTown(town)) {
+                next = current.withTown(town, 2, current.grade(town), current.contribution(town));
+            }
+        } else if (contractType == NpcPackets.CITIZENSHIP_GRADE_UPDATE) {
+            if (canPromote(current, town, level)) {
+                nextGrade = current.grade(town) + 1;
+                next = current.withTown(town, 1, nextGrade, current.contribution(town));
+            }
+        } else {
+            throw new IllegalArgumentException("Unsupported citizenship contract type: " + contractType);
+        }
+        if (next == null) {
+            return new ContractResult(false, current, current.grade(town), -1L);
+        }
+        saveAccount(connection, characterId, accountId, next, nowMs);
+        return new ContractResult(true, next, nextGrade, meso);
     }
 }

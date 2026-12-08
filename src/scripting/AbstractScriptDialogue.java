@@ -20,6 +20,7 @@ public abstract class AbstractScriptDialogue {
     protected final ClassicGameSession session;
     protected final int npc;
     private int pending = -1;
+    private int pendingContract = -1;
     private boolean yesNo;
     private Set<Integer> choices;
     private long minimum, maximum;
@@ -35,6 +36,7 @@ public abstract class AbstractScriptDialogue {
 
     public final void dispose() {
         pending = -1;
+        pendingContract = -1;
     }
 
     protected final AbstractScriptManager.Api bindPrompts(AbstractScriptManager.Api api) {
@@ -63,6 +65,14 @@ public abstract class AbstractScriptDialogue {
             }
             dispose();
             action(mode == 255 ? -1 : mode, type, 0);
+            return pending();
+        }
+        if (type == NpcPackets.CITIZENSHIP_CONTRACT_RESULT) {
+            if (slea.available() > 0 || mode != pendingContract) {
+                throw new IOException("Invalid citizenship contract acknowledgement");
+            }
+            dispose();
+            action(1, type, mode);
             return pending();
         }
         if ((mode == 0 || mode == 255) && slea.available() == 0 && type != 1) {
@@ -139,6 +149,28 @@ public abstract class AbstractScriptDialogue {
         pending = NpcPackets.ACCEPT_DECLINE;
         yesNo = false;
         send(NpcPackets.acceptDecline(npc, text, flags));
+        return null;
+    }
+
+    protected final Object contract(int contractType, byte[] packet) throws IOException {
+        if (!NpcPackets.isCitizenshipContract(contractType)) {
+            throw new IllegalArgumentException("Unsupported citizenship contract type: " + contractType);
+        }
+        pending = contractType;
+        pendingContract = contractType;
+        yesNo = false;
+        send(packet);
+        return null;
+    }
+
+    protected final Object contractResult(int contractType, boolean accepted) throws IOException {
+        if (!NpcPackets.isCitizenshipContract(contractType)) {
+            throw new IllegalArgumentException("Unsupported citizenship contract type: " + contractType);
+        }
+        pending = NpcPackets.CITIZENSHIP_CONTRACT_RESULT;
+        pendingContract = contractType;
+        yesNo = false;
+        send(NpcPackets.citizenshipContractResult(npc, accepted));
         return null;
     }
 

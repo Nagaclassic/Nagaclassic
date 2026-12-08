@@ -104,4 +104,16 @@ public final class FieldPackets {
         return new PacketWriter().opcode(SendOpcode.PLAYER_MOVE)
                 .u32(characterId).raw(movement.broadcastData()).bytes();
     }
+
+    /** CField::OnShowEffect (18.11 0x14276ED60): 0x53 CitizenshipGet (0x14277884A), 0x54 CitizenshipGradeUp (0x142778931). */
+    public static final int CITIZENSHIP_GET = 0x53;
+    public static final int CITIZENSHIP_GRADE_UP = 0x54;
+
+    /** CField::OnShowEffect 0x02D7 with 0 extra bytes for verified 0-arg citizenship effects. */
+    public static byte[] showEffect(int effect) {
+        if (effect != CITIZENSHIP_GET && effect != CITIZENSHIP_GRADE_UP) {
+            throw new IllegalArgumentException("Unsupported field effect: " + effect);
+        }
+        return new PacketWriter().opcode(SendOpcode.SHOW_EFFECT).u8(effect).bytes();
+    }
 }

@@ -204,6 +204,13 @@ final class PacketCases {
         c.put("world.playerChat", () -> bytes(WORLD, "playerChat", t(L, Z, B), 42L, false, "hi there".getBytes(StandardCharsets.UTF_8)));
         c.put("world.playerChat.gm", () -> bytes(WORLD, "playerChat", t(L, Z, B), 42L, true, "Ä umlaut".getBytes(StandardCharsets.UTF_8)));
         c.put("world.citizenshipContributionGain", () -> bytes(STATS, "citizenshipContributionGain", t(I, I), 1, 250));
+        c.put("world.showEffect.citizenshipGet", () -> bytes(WORLD, "showEffect", t(I), 0x53));
+        c.put("world.showEffect.citizenshipGradeUp", () -> bytes(WORLD, "showEffect", t(I), 0x54));
+        c.put("world.citizenshipOath", () -> bytes(NPC, "citizenshipOath", t(I, I, L), 229, 1, 42L));
+        c.put("world.citizenshipTransfer", () -> bytes(NPC, "citizenshipTransfer", t(I, I, I, L), 425, 2, 1, 42L));
+        c.put("world.citizenshipRenounce", () -> bytes(NPC, "citizenshipRenounce", t(I, I, I, L), 229, 1, 3, 42L));
+        c.put("world.citizenshipGradeUpdate", () -> bytes(NPC, "citizenshipGradeUpdate", t(I, I, I, L), 229, 1, 10, 42L));
+        c.put("world.citizenshipContractResult.ok", () -> bytes(NPC, "citizenshipContractResult", t(I, Z), 229, true));
         c.put("shop.confirmError", () -> bytes("tools.packets.ShopPackets", "confirm", t(I), 0x08));
         c.put("shop.citizenshipRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipRequired", t(I), 1));
         c.put("shop.citizenshipGradeRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipGradeRequired", t(I, I), 2, 5));

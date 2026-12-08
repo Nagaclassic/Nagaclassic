@@ -85,6 +85,7 @@ public final class ShopAndPqTest {
         testEventScriptsAndPqNpcScripts();
         testQuestProtocolFixes();
         testCitizenshipCore();
+        testCitizenshipDialogueAndScripts();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -1028,6 +1029,386 @@ public final class ShopAndPqTest {
         check(done != null && done.citizenshipContribution != null, "Quest citizenshipContr completes cleanly");
         checkEquals(150, done.citizenshipContribution.gained, "Grade 3 formula grants 150 contribution");
         checkEquals(3750, done.citizenshipContribution.state.contribution(1), "New contribution 3600 + 150 = 3750");
+    }
+
+    private static void testCitizenshipDialogueAndScripts() throws Exception {
+        net.MaplePacketHandler moreHandler = net.PacketProcessor.getProcessor(0, 0)
+                .getHandler(RecvOpcode.NPC_TALK_MORE.getValue());
+        check(moreHandler != null, "NPC_TALK_MORE handler registered");
+
+        java.util.concurrent.atomic.AtomicReference<FakeJdbc> dbRef = new java.util.concurrent.atomic.AtomicReference<>(new FakeJdbc());
+        withFakeDatabase(() -> dbRef.get().connection(), () -> {
+            // 1. Under Lv 12 oath attempt refuses before contract opens.
+            List<byte[]> underLvOut = new ArrayList<>();
+            client.MapleClient underClient = scriptClient(42L, 11, 100, underLvOut);
+            dbRef.set(new FakeJdbc());
+            check(scripting.npc.NPCScriptManager.start(underClient, 229, "start", false), "Arthur script opens");
+            moreHandler.handlePacket(npcMore(6, 1, 1), underClient);
+            check(underClient.getCM() == null, "Under-level oath refusal finishes without pending contract");
+            check(containsAscii(underLvOut.get(underLvOut.size() - 1), "Level 12"),
+                    "Under-level oath sends Level 12 notice");
+
+            // 2. Lv 12 oath cancel (0x43 mode=0) then OK + 0x48 ack + forged ack guard.
+            List<byte[]> oathOut = new ArrayList<>();
+            client.MapleClient oathClient = scriptClient(42L, 12, 100, oathOut);
+            dbRef.set(new FakeJdbc());
+            check(scripting.npc.NPCScriptManager.start(oathClient, 229, "start", false), "Arthur starts for Lv 12");
+            moreHandler.handlePacket(npcMore(6, 1, 1), oathClient);
+            check(oathClient.getCM().pending(), "Oath selection awaits contract reply");
+            check(Arrays.equals(
+                    tools.packets.NpcPackets.citizenshipOath(229, 1, 42L),
+                    oathOut.get(oathOut.size() - 1)), "Arthur sends exact 0x43 Oath contract");
+
+            moreHandler.handlePacket(npcMore(tools.packets.NpcPackets.CITIZENSHIP_OATH, 0), oathClient);
+            check(oathClient.getCM() == null, "Oath cancel ends dialogue with no DB commit");
+            checkEquals(0, dbRef.get().log.stream().filter(s -> s.contains("INSERT")).count(),
+                    "Oath cancel performs no INSERT");
+
+            oathOut.clear();
+            dbRef.set(new FakeJdbc()
+                    .updates("INSERT INTO queststatus", 1)
+                    .updates("INSERT INTO questprogress", 1)
+                    .updates("UPDATE questprogress", 1));
+            check(scripting.npc.NPCScriptManager.start(oathClient, 229, "start", false), "Arthur restarts");
+            moreHandler.handlePacket(npcMore(6, 1, 1), oathClient);
+            oathOut.clear();
+            moreHandler.handlePacket(npcMore(tools.packets.NpcPackets.CITIZENSHIP_OATH, 1), oathClient);
+            check(oathClient.getCM() != null && oathClient.getCM().pending(),
+                    "Oath OK awaits client 0x48 stamp acknowledgement");
+            check(hasPacket(oathOut, tools.packets.FieldPackets.showEffect(tools.packets.FieldPackets.CITIZENSHIP_GET)),
+                    "Oath commit sends SHOW_EFFECT CitizenshipGet (0x53)");
+            check(hasAscii(oathOut, "st1=1;gr1=1;ct1=0;st2=0;gr2=0;ct2=0"),
+                    "Oath commit sends QuestRecordEx 510000 update");
+            check(Arrays.equals(tools.packets.NpcPackets.citizenshipContractResult(229, true),
+                    oathOut.get(oathOut.size() - 1)), "Oath commit ends turn with 0x48(1)");
+
+            boolean forgedRejected = false;
+            try {
+                oathClient.getCM().reply(
+                        tools.packets.NpcPackets.CITIZENSHIP_CONTRACT_RESULT,
+                        tools.packets.NpcPackets.CITIZENSHIP_TRANSFER,
+                        Reflect.slea(new byte[2]));
+            } catch (IOException expected) {
+                forgedRejected = expected.getMessage().contains("acknowledgement");
+            }
+            check(forgedRejected, "Mismatched 0x48 contract ack throws IOException");
+
+            moreHandler.handlePacket(npcMore(
+                    tools.packets.NpcPackets.CITIZENSHIP_CONTRACT_RESULT,
+                    tools.packets.NpcPackets.CITIZENSHIP_OATH), oathClient);
+            check(oathClient.getCM() == null, "Matching 0x48 ack closes Oath dialogue cleanly");
+
+            // 3. Transfer (Roxy 425.js, 0x44, 100,000 mesos, freezes Henesys, rejected race check).
+            String hene3 = "st1=1;gr1=3;ct1=3600;st2=0;gr2=0;ct2=0";
+            List<byte[]> transferOut = new ArrayList<>();
+            client.MapleClient transferClient = scriptClient(42L, 30, 100, transferOut);
+            dbRef.set(new FakeJdbc()
+                    .rows("SELECT r.progress FROM questprogress", new Object[] { hene3 })
+                    .rows("SELECT meso FROM characters", new Object[] { 50_000L }));
+            check(scripting.npc.NPCScriptManager.start(transferClient, 425, "start", false), "Roxy starts");
+            moreHandler.handlePacket(npcMore(6, 1, 2), transferClient);
+            check(transferClient.getCM() == null, "Transfer meso shortage closes before opening contract");
+            check(containsAscii(transferOut.get(transferOut.size() - 1), "100,000 mesos"),
+                    "Transfer shortage reports 100,000 meso fee");
+
+            transferOut.clear();
+            dbRef.set(new FakeJdbc()
+                    .rows("SELECT r.progress FROM questprogress", new Object[] { hene3 })
+                    .rows("SELECT meso FROM characters", new Object[] { 250_000L })
+                    .updates("UPDATE characters SET meso=?", 1)
+                    .updates("INSERT INTO queststatus", 1)
+                    .updates("INSERT INTO questprogress", 1)
+                    .updates("UPDATE questprogress", 1));
+            check(scripting.npc.NPCScriptManager.start(transferClient, 425, "start", false), "Roxy restarts");
+            moreHandler.handlePacket(npcMore(6, 1, 2), transferClient);
+            check(Arrays.equals(tools.packets.NpcPackets.citizenshipTransfer(425, 2, 1, 42L),
+                    transferOut.get(transferOut.size() - 1)), "Roxy opens 0x44 Transfer contract");
+            transferOut.clear();
+            moreHandler.handlePacket(npcMore(tools.packets.NpcPackets.CITIZENSHIP_TRANSFER, 1), transferClient);
+            check(hasPacket(transferOut, tools.packets.StatPackets.meso(150_000L, false)),
+                    "Transfer deducts 100,000 mesos and updates client meso");
+            check(hasAscii(transferOut, "st1=2;gr1=3;ct1=3600;st2=1;gr2=1;ct2=0"),
+                    "Transfer freezes Henesys grade/contr and activates Kerning");
+            check(hasPacket(transferOut, tools.packets.FieldPackets.showEffect(tools.packets.FieldPackets.CITIZENSHIP_GET)),
+                    "Transfer sends SHOW_EFFECT CitizenshipGet (0x53)");
+            check(Arrays.equals(tools.packets.NpcPackets.citizenshipContractResult(425, true),
+                    transferOut.get(transferOut.size() - 1)), "Transfer sends 0x48(1)");
+            moreHandler.handlePacket(npcMore(
+                    tools.packets.NpcPackets.CITIZENSHIP_CONTRACT_RESULT,
+                    tools.packets.NpcPackets.CITIZENSHIP_TRANSFER), transferClient);
+            check(transferClient.getCM() == null, "Transfer 0x48 ack closes cleanly");
+
+            // Race condition on OK where DB mesos dropped below 100,000 -> 0x48(0) without updates.
+            transferOut.clear();
+            dbRef.set(new FakeJdbc()
+                    .rows("SELECT r.progress FROM questprogress", new Object[] { hene3 })
+                    .rows("SELECT meso FROM characters", new Object[] { 250_000L }));
+            check(scripting.npc.NPCScriptManager.start(transferClient, 425, "start", false), "Roxy opens for race test");
+            moreHandler.handlePacket(npcMore(6, 1, 2), transferClient);
+            transferOut.clear();
+            dbRef.set(new FakeJdbc()
+                    .rows("SELECT r.progress FROM questprogress", new Object[] { hene3 })
+                    .rows("SELECT meso FROM characters", new Object[] { 40_000L }));
+            moreHandler.handlePacket(npcMore(tools.packets.NpcPackets.CITIZENSHIP_TRANSFER, 1), transferClient);
+            check(transferClient.getCM() != null && transferClient.getCM().pending(), "Rejected transfer awaits 0x48 ack");
+            check(Arrays.equals(tools.packets.NpcPackets.citizenshipContractResult(425, false),
+                    transferOut.get(transferOut.size() - 1)), "Rejected transfer sends 0x48(0)");
+            check(!hasAscii(transferOut, "st2=1"), "Rejected transfer commits no QuestRecordEx");
+            moreHandler.handlePacket(npcMore(
+                    tools.packets.NpcPackets.CITIZENSHIP_CONTRACT_RESULT,
+                    tools.packets.NpcPackets.CITIZENSHIP_TRANSFER), transferClient);
+            check(transferClient.getCM() == null, "Rejected transfer 0x48 ack closes cleanly");
+
+            // 4. Promotion to Grade 10 (0x47, wire grade 9, SHOW_EFFECT 0x54, SP[6079] yellow world cheer) + Status view.
+            String hene9Ready = "st1=1;gr1=9;ct1=8500;st2=0;gr2=0;ct2=0";
+            List<byte[]> promoOut = new ArrayList<>();
+            List<byte[]> peerOut = new ArrayList<>();
+            client.MapleClient promoClient = scriptClient(42L, 57, 100, promoOut);
+            client.MapleClient peerClient = scriptClient(77L, 20, 100, peerOut);
+            net.server.PlayerStorage storage = net.server.world.World.getInstance(0).getPlayerStorage();
+            storage.addPlayerIfAbsent(peerClient.getPlayer());
+            try {
+                dbRef.set(new FakeJdbc()
+                        .rows("SELECT r.progress FROM questprogress", new Object[] { "st1=1;gr1=9;ct1=8400;st2=0;gr2=0;ct2=0" }));
+                check(scripting.npc.NPCScriptManager.start(promoClient, 229, "start", false), "Arthur opens status/promo");
+                moreHandler.handlePacket(npcMore(6, 1, 5), promoClient);
+                check(promoClient.getCM() == null, "Insufficient contribution promo notice closes cleanly");
+                check(containsAscii(promoOut.get(promoOut.size() - 1), "Citizen of Honor"),
+                        "Promo notice states next grade name");
+
+                promoOut.clear();
+                dbRef.set(new FakeJdbc()
+                        .rows("SELECT r.progress FROM questprogress", new Object[] { hene9Ready })
+                        .updates("INSERT INTO queststatus", 1)
+                        .updates("INSERT INTO questprogress", 1)
+                        .updates("UPDATE questprogress", 1));
+                check(scripting.npc.NPCScriptManager.start(promoClient, 229, "start", false), "Arthur starts for grade 10");
+                moreHandler.handlePacket(npcMore(6, 1, 5), promoClient);
+                byte[] expectedGradeUp = tools.packets.NpcPackets.citizenshipGradeUpdate(229, 1, 10, 42L);
+                checkEquals(9, expectedGradeUp[expectedGradeUp.length - 9] & 0xff,
+                        "0x47 encodes wire grade newGrade - 1 = 9");
+                check(Arrays.equals(expectedGradeUp, promoOut.get(promoOut.size() - 1)), "Arthur sends 0x47 grade update");
+
+                promoOut.clear();
+                peerOut.clear();
+                moreHandler.handlePacket(npcMore(tools.packets.NpcPackets.CITIZENSHIP_GRADE_UPDATE, 1), promoClient);
+                byte[] expectedCheer = tools.packets.StatPackets.chatMessage(tools.packets.StatPackets.CHAT_YELLOW,
+                        "Let us all congratulate Walker for becoming a Citizen of Honor in Henesys!");
+                check(hasAscii(promoOut, "st1=1;gr1=10;ct1=8500;st2=0;gr2=0;ct2=0"),
+                        "Grade 10 promotion persists gr1=10");
+                check(hasPacket(promoOut, tools.packets.FieldPackets.showEffect(tools.packets.FieldPackets.CITIZENSHIP_GRADE_UP)),
+                        "Grade up sends SHOW_EFFECT CitizenshipGradeUp (0x54)");
+                check(hasPacket(promoOut, expectedCheer), "Grade 10 sends SP[6079] yellow announcement to self");
+                check(hasPacket(peerOut, expectedCheer), "Grade 10 broadcasts SP[6079] yellow announcement to online peers");
+                moreHandler.handlePacket(npcMore(
+                        tools.packets.NpcPackets.CITIZENSHIP_CONTRACT_RESULT,
+                        tools.packets.NpcPackets.CITIZENSHIP_GRADE_UPDATE), promoClient);
+                check(promoClient.getCM() == null, "Grade up 0x48 ack closes cleanly");
+            } finally {
+                storage.removePlayer(peerClient.getPlayer());
+            }
+
+            // Status view (#L4#) and Renounce (0x46) + Inactive Notice (#L6#).
+            List<byte[]> statusOut = new ArrayList<>();
+            client.MapleClient statusClient = scriptClient(42L, 35, 100, statusOut);
+            dbRef.set(new FakeJdbc().rows("SELECT r.progress FROM questprogress", new Object[] { hene3 }));
+            check(scripting.npc.NPCScriptManager.start(statusClient, 229, "start", false), "Arthur opens status");
+            moreHandler.handlePacket(npcMore(6, 1, 4), statusClient);
+            check(containsAscii(statusOut.get(statusOut.size() - 1), "Helpful Stranger"),
+                    "Status menu prints citizenship grade title");
+
+            List<byte[]> renOut = new ArrayList<>();
+            client.MapleClient renClient = scriptClient(42L, 35, 100, renOut);
+            String kern4 = "st1=0;gr1=0;ct1=0;st2=1;gr2=4;ct2=4100";
+            dbRef.set(new FakeJdbc()
+                    .rows("SELECT r.progress FROM questprogress", new Object[] { kern4 })
+                    .updates("INSERT INTO queststatus", 1)
+                    .updates("INSERT INTO questprogress", 1)
+                    .updates("UPDATE questprogress", 1));
+            check(scripting.npc.NPCScriptManager.start(renClient, 425, "start", false), "Roxy opens renounce");
+            moreHandler.handlePacket(npcMore(6, 1, 3), renClient);
+            check(Arrays.equals(tools.packets.NpcPackets.citizenshipRenounce(425, 2, 4, 42L),
+                    renOut.get(renOut.size() - 1)), "Roxy opens 0x46 Renounce contract");
+            renOut.clear();
+            moreHandler.handlePacket(npcMore(tools.packets.NpcPackets.CITIZENSHIP_RENOUNCE, 1), renClient);
+            check(hasAscii(renOut, "st1=0;gr1=0;ct1=0;st2=2;gr2=4;ct2=4100"),
+                    "Renounce freezes st2=2 keeping grade and contribution");
+            moreHandler.handlePacket(npcMore(
+                    tools.packets.NpcPackets.CITIZENSHIP_CONTRACT_RESULT,
+                    tools.packets.NpcPackets.CITIZENSHIP_RENOUNCE), renClient);
+            check(renClient.getCM() == null, "Renounce 0x48 ack closes cleanly");
+
+            renOut.clear();
+            dbRef.set(new FakeJdbc().rows("SELECT r.progress FROM questprogress",
+                    new Object[] { "st1=0;gr1=0;ct1=0;st2=2;gr2=4;ct2=4100" }));
+            check(scripting.npc.NPCScriptManager.start(renClient, 425, "start", false), "Roxy opens inactive state");
+            moreHandler.handlePacket(npcMore(6, 1, 6), renClient);
+            check(containsAscii(renOut.get(renOut.size() - 1), "unavailable"),
+                    "Inactive reactivate reports unconfirmed fee notice");
+
+            // 5. Regular Cab citizen discounts (200.js Henesys & 400.js Kerning City).
+            List<byte[]> cabOut = new ArrayList<>();
+            client.MapleClient heneCitizenCab = scriptClient(42L, 35, 100, cabOut);
+            dbRef.set(new FakeJdbc().rows("SELECT r.progress FROM questprogress",
+                    new Object[] { "st1=1;gr1=10;ct1=8500;st2=0;gr2=0;ct2=0" }));
+            check(scripting.npc.NPCScriptManager.start(heneCitizenCab, 200, "start", false), "200.js starts");
+            cabOut.clear();
+            moreHandler.handlePacket(npcMore(1, 1), heneCitizenCab);
+            check(containsAscii(cabOut.get(cabOut.size() - 1), "#m10003000# (750 mesos)"),
+                    "Henesys Regular Cab applies 25% grade 10 discount (1000 -> 750)");
+            scripting.npc.NPCScriptManager.dispose(heneCitizenCab);
+
+            cabOut.clear();
+            client.MapleClient beginnerCab = scriptClient(42L, 12, 0, cabOut);
+            dbRef.set(new FakeJdbc().rows("SELECT r.progress FROM questprogress",
+                    new Object[] { "st1=0;gr1=0;ct1=0;st2=1;gr2=3;ct2=3600" }));
+            check(scripting.npc.NPCScriptManager.start(beginnerCab, 400, "start", false), "400.js starts for beginner");
+            cabOut.clear();
+            moreHandler.handlePacket(npcMore(1, 1), beginnerCab);
+            check(containsAscii(cabOut.get(cabOut.size() - 1), "#m10001000# (100 mesos)"),
+                    "Kerning Cab keeps 90% beginner discount (1000 -> 100)");
+            scripting.npc.NPCScriptManager.dispose(beginnerCab);
+
+            cabOut.clear();
+            client.MapleClient kernCitizenCab = scriptClient(42L, 35, 100, cabOut);
+            check(scripting.npc.NPCScriptManager.start(kernCitizenCab, 400, "start", false), "400.js starts for Kerning citizen");
+            cabOut.clear();
+            moreHandler.handlePacket(npcMore(1, 1), kernCitizenCab);
+            check(containsAscii(cabOut.get(cabOut.size() - 1), "#m10001000# (910 mesos)"),
+                    "Kerning Regular Cab applies 9% grade 3 discount (1000 -> 910)");
+            scripting.npc.NPCScriptManager.dispose(kernCitizenCab);
+        });
+
+        // 6. RecurringQuests assignment with 510001..510004 and citizenship requirements.
+        withTempWzPath("mscw-cit-recurring-test", root -> {
+            Path questRoot = Files.createDirectories(root.resolve("Quest.wz").resolve("QuestData"));
+            writeXml(root.resolve("Quest.wz").resolve("RecurringQuestGroup.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                    + "<imgdir name=\"RecurringQuestGroup.img\">"
+                    + "<imgdir name=\"1\"><string name=\"type\" value=\"daily\"/><int name=\"qrID\" value=\"510001\"/><string name=\"qrKey\" value=\"q1_d\"/><int name=\"selectCount\" value=\"1\"/>"
+                    + "<imgdir name=\"list\"><int name=\"0\" value=\"506001\"/></imgdir></imgdir>"
+                    + "<imgdir name=\"2\"><string name=\"type\" value=\"weekly\"/><int name=\"qrID\" value=\"510002\"/><string name=\"qrKey\" value=\"q1_w\"/><int name=\"selectCount\" value=\"1\"/>"
+                    + "<imgdir name=\"list\"><int name=\"0\" value=\"506019\"/></imgdir></imgdir>"
+                    + "<imgdir name=\"3\"><string name=\"type\" value=\"daily\"/><int name=\"qrID\" value=\"510003\"/><string name=\"qrKey\" value=\"q1_d\"/><int name=\"selectCount\" value=\"1\"/>"
+                    + "<imgdir name=\"list\"><int name=\"0\" value=\"506101\"/></imgdir></imgdir>"
+                    + "<imgdir name=\"4\"><string name=\"type\" value=\"weekly\"/><int name=\"qrID\" value=\"510004\"/><string name=\"qrKey\" value=\"q1_w\"/><int name=\"selectCount\" value=\"1\"/>"
+                    + "<imgdir name=\"list\"><int name=\"0\" value=\"506119\"/></imgdir></imgdir>"
+                    + "</imgdir>");
+            writeXml(questRoot.resolve("506001.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><imgdir name=\"506001.img\"><imgdir name=\"Check\"><imgdir name=\"0\"><int name=\"citizenshipTown\" value=\"1\"/></imgdir></imgdir></imgdir>");
+            writeXml(questRoot.resolve("506019.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><imgdir name=\"506019.img\"><imgdir name=\"Check\"><imgdir name=\"0\"><int name=\"citizenshipTown\" value=\"1\"/><int name=\"citizenshipGrade\" value=\"2\"/></imgdir></imgdir></imgdir>");
+            writeXml(questRoot.resolve("506101.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><imgdir name=\"506101.img\"><imgdir name=\"Check\"><imgdir name=\"0\"><int name=\"citizenshipTown\" value=\"2\"/></imgdir></imgdir></imgdir>");
+            writeXml(questRoot.resolve("506119.img.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><imgdir name=\"506119.img\"><imgdir name=\"Check\"><imgdir name=\"0\"><int name=\"citizenshipTown\" value=\"2\"/><int name=\"citizenshipGrade\" value=\"3\"/></imgdir></imgdir></imgdir>");
+
+            java.lang.reflect.Field groupsField = server.quest.RecurringQuests.class.getDeclaredField("groups");
+            groupsField.setAccessible(true);
+            Object oldGroups = groupsField.get(null);
+            groupsField.set(null, null);
+            java.lang.reflect.Field catalogField = server.quest.MapleQuest.class.getDeclaredField("catalog");
+            catalogField.setAccessible(true);
+            Object oldCatalog = catalogField.get(null);
+            catalogField.set(null, null);
+            try {
+                Map<Integer, String> rec = server.quest.RecurringQuests.records(new FakeJdbc().connection(), 42L, 1795392000000L);
+                checkEquals(4, rec.size(), "All 4 citizenship recurring quest records built");
+                check(rec.get(510001).contains("q1_d=506001"), "510001 lists Henesys daily quest 506001");
+                check(rec.get(510002).contains("q1_w=506019"), "510002 lists Henesys weekly quest 506019");
+                check(rec.get(510003).contains("q1_d=506101"), "510003 lists Kerning daily quest 506101");
+                check(rec.get(510004).contains("q1_w=506119"), "510004 lists Kerning weekly quest 506119");
+            } finally {
+                groupsField.set(null, oldGroups);
+                catalogField.set(null, oldCatalog);
+            }
+        });
+    }
+
+    private static client.MapleClient scriptClient(long id, int level, int job, List<byte[]> sent) throws Exception {
+        client.CharacterStore.Stored base = (client.CharacterStore.Stored) PacketCases.stored(id);
+        client.GameRuntimeStore.Snapshot snap = (client.GameRuntimeStore.Snapshot) Reflect.make(
+                "client.GameRuntimeStore$Snapshot",
+                Reflect.t(long.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class,
+                        int.class, int.class, long.class, boolean.class, int.class, int[].class, int.class, int.class, int.class),
+                id, 25, 14, 9, 7, level, job, 300, 50, 400, 60, 0L, false, 5, new int[] { 3, 1, 0, 0, 0, 0 }, 10, 0, 0);
+        client.CharacterStore.Stored custom = (client.CharacterStore.Stored) Reflect.make(
+                "client.CharacterStore$Stored",
+                Reflect.t(long.class, long.class, String.class, int.class, long.class, int.class, int.class, int.class, int.class,
+                        Map.class, Map.class, client.GameRuntimeStore.Snapshot.class, boolean.class, int.class),
+                base.id, base.accountId, base.name, level, base.map, base.gender, base.skin, base.face, base.hair,
+                base.equipment, base.cashEquipment, snap, false, base.portal);
+        client.MapleClient client = new client.MapleClient((body, reason) -> sent.add(body), msg -> { }, 0, 0, 0);
+        client.MapleCharacter player = new client.MapleCharacter(client, custom);
+        client.setGameSession(new net.server.channel.ClassicGameSession(player, 0, (p, reason) -> sent.add(p)));
+        client.setLoggedIn(true);
+        return client;
+    }
+
+    private static tools.data.input.SeekableLittleEndianAccessor npcMore(int type, int action) {
+        return Reflect.slea(new tools.data.output.PacketWriter()
+                .opcode(RecvOpcode.NPC_TALK_MORE).u32(0).u8(type).u8(action).bytes());
+    }
+
+    private static tools.data.input.SeekableLittleEndianAccessor npcMore(int type, int action, int selection) {
+        return Reflect.slea(new tools.data.output.PacketWriter()
+                .opcode(RecvOpcode.NPC_TALK_MORE).u32(0).u8(type).u8(action).u32(selection).bytes());
+    }
+
+    private static boolean hasPacket(List<byte[]> packets, byte[] expected) {
+        return packets.stream().anyMatch(p -> Arrays.equals(p, expected));
+    }
+
+    private static boolean hasAscii(List<byte[]> packets, String needle) {
+        return packets.stream().anyMatch(p -> containsAscii(p, needle));
+    }
+
+    private static boolean containsAscii(byte[] packet, String needle) {
+        return indexOf(packet, needle.getBytes(StandardCharsets.US_ASCII)) >= 0;
+    }
+
+    private static void withFakeDatabase(java.util.concurrent.Callable<java.sql.Connection> source, TempBody action) throws Exception {
+        Class<?> db = tools.DatabaseConnection.class;
+        java.lang.reflect.Field poolField = db.getDeclaredField("dataSource");
+        java.lang.reflect.Field configField = db.getDeclaredField("cachedConfig");
+        poolField.setAccessible(true);
+        configField.setAccessible(true);
+        Object previousPool = poolField.get(null);
+        Object previousConfig = configField.get(null);
+        java.lang.reflect.Method keyMethod = db.getDeclaredMethod("configSourceKey");
+        keyMethod.setAccessible(true);
+        String sourceKey = (String) keyMethod.invoke(null);
+        Class<?> resolvedClass = Class.forName("tools.DatabaseConnection$ResolvedConfig");
+        java.lang.reflect.Constructor<?> resolvedCtor = resolvedClass.getDeclaredConstructor(
+                String.class, String.class, String.class, String.class, int.class, int.class, long.class, long.class, long.class);
+        resolvedCtor.setAccessible(true);
+        Object stubConfig = resolvedCtor.newInstance(sourceKey, "jdbc:fake://cit-test", "u", "p", 1, 0, 1000L, 10000L, 30000L);
+        com.zaxxer.hikari.HikariDataSource stubPool = new com.zaxxer.hikari.HikariDataSource() {
+            @Override
+            public java.sql.Connection getConnection() throws java.sql.SQLException {
+                try {
+                    return source.call();
+                } catch (java.sql.SQLException ex) {
+                    throw ex;
+                } catch (Exception ex) {
+                    throw new java.sql.SQLException(ex);
+                }
+            }
+
+            @Override
+            public boolean isClosed() {
+                return false;
+            }
+        };
+        poolField.set(null, stubPool);
+        configField.set(null, stubConfig);
+        try {
+            action.run();
+        } finally {
+            poolField.set(null, previousPool);
+            configField.set(null, previousConfig);
+        }
+    }
+
+    @FunctionalInterface
+    private interface TempBody {
+        void run() throws Exception;
     }
 
     private static void writeXml(Path file, String content) throws IOException {

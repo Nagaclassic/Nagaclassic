@@ -5,9 +5,11 @@ var cost = [1200, 1200, 800, 1000];
 var status = 0;
 var selected = -1;
 
-// Beginners pay 10 percent.
+// Citizens receive grade-scaled town discount when not using the 90% beginner fare (Source: MeowDB).
+var TOWN = 1;
+
 function fare(i) {
-    return cm.getJob() === 0 ? cost[i] / 10 : cost[i];
+    return cm.getJob() === 0 ? cost[i] / 10 : cm.citizenshipShopPrice(TOWN, cost[i]);
 }
 
 function start() {
@@ -26,7 +28,9 @@ function action(mode, type, selection) {
     }
     status++;
     if (status === 1) {
-        var text = cm.getJob() === 0 ? "We have a special 90% discount for beginners. " : "";
+        var beginner = cm.getJob() === 0;
+        var text = beginner ? "We have a special 90% discount for beginners. "
+                : (cm.getCitizenshipTown() === TOWN ? "Your citizenship discount has been applied. " : "");
         text += "Choose your destination, for fees will change from place to place.#b";
         for (var i = 0; i < maps.length; i++) {
             text += "\r\n#L" + i + "##m" + maps[i] + "# (" + fare(i) + " mesos)#l";
