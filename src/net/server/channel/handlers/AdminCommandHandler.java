@@ -119,6 +119,7 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                 NPCScriptManager.speak(c, MapleAdminActions.NPC, chr.getRecord().runtime.noCooldown ? "Cooldown override enabled." : "Cooldown override disabled.");
                 return;
             default:
+                // Client 335 (/setimmune @ 0x142057370) sets no request latch and awaits no reply; ignore without disconnect.
                 return;
         }
     }

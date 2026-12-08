@@ -88,6 +88,7 @@ public final class ShopAndPqTest {
         testCitizenshipDialogueAndScripts();
         testWhisperAndFindProtocol();
         testPetAutoPotions();
+        testAdminCommands();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -1679,6 +1680,111 @@ public final class ShopAndPqTest {
                         "Login restore sends S2C 0x05F4 PET_AUTO_HP");
                 check(Arrays.equals(out.get(2), tools.packets.KeymapPackets.petAutoMp(2000003)),
                         "Login restore sends S2C 0x05F5 PET_AUTO_MP");
+            });
+        });
+    }
+
+    private static void testAdminCommands() throws Exception {
+        // Exact client subcommand IDs verified against Localhost_v2.0.0.exe.
+        checkEquals(0x0000, constants.GmCommandId.CREATE_EQUIPMENT, "CREATE_EQUIPMENT == 0x0000");
+        checkEquals(0x0009, constants.GmCommandId.GRANT_EXP, "GRANT_EXP == 0x0009");
+        checkEquals(0x0014, constants.GmCommandId.SEND_CHARACTER, "SEND_CHARACTER == 0x0014");
+        checkEquals(0x0024, constants.GmCommandId.SET_LEVEL, "SET_LEVEL == 0x0024");
+        checkEquals(0x0025, constants.GmCommandId.SET_JOB, "SET_JOB == 0x0025");
+        checkEquals(0x0027, constants.GmCommandId.TOGGLE_COOLDOWN, "TOGGLE_COOLDOWN == 0x0027");
+        checkEquals(0x002B, constants.GmCommandId.SET_STR, "SET_STR == 0x002B");
+        checkEquals(0x002C, constants.GmCommandId.SET_DEX, "SET_DEX == 0x002C");
+        checkEquals(0x002D, constants.GmCommandId.SET_INT, "SET_INT == 0x002D");
+        checkEquals(0x002E, constants.GmCommandId.SET_LUK, "SET_LUK == 0x002E");
+        checkEquals(0x0151, constants.GmCommandId.SET_APPEARANCE, "SET_APPEARANCE == 0x0151");
+        checkEquals(0x018A, constants.GmCommandId.CHASE_CHARACTER, "CHASE_CHARACTER == 0x018A");
+        checkEquals(0x019C, constants.GmCommandId.SET_HP, "SET_HP == 0x019C");
+        checkEquals(0x019D, constants.GmCommandId.SET_MP, "SET_MP == 0x019D");
+
+        withTempWzPath("mscw-gm-cmd-test", root -> {
+            Path charCap = root.resolve("Character.wz").resolve("Cap");
+            Path charFace = root.resolve("Character.wz").resolve("Face");
+            Path skillDir = root.resolve("Skill.wz");
+            Path mapDir = root.resolve("Map.wz").resolve("Map").resolve("Map1");
+            Files.createDirectories(charCap);
+            Files.createDirectories(charFace);
+            Files.createDirectories(skillDir);
+            Files.createDirectories(mapDir);
+            writeXml(charCap.resolve("01002000.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"01002000.img\"><imgdir name=\"info\"/></imgdir>");
+            writeXml(charFace.resolve("00020000.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"00020000.img\"><imgdir name=\"info\"/></imgdir>");
+            writeXml(skillDir.resolve("100.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"100.img\"><imgdir name=\"skill\"/></imgdir>");
+            String mapXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"100000000.img\">"
+                    + "<imgdir name=\"info\"><int name=\"returnMap\" value=\"100000000\"/></imgdir>"
+                    + "<imgdir name=\"portal\"><imgdir name=\"0\"><string name=\"pn\" value=\"sp\"/><int name=\"pt\" value=\"0\"/>"
+                    + "<int name=\"x\" value=\"0\"/><int name=\"y\" value=\"0\"/><int name=\"tm\" value=\"999999999\"/><string name=\"tn\" value=\"\"/>"
+                    + "</imgdir></imgdir></imgdir>";
+            writeXml(mapDir.resolve("100000000.img.xml"), mapXml);
+            writeXml(mapDir.resolve("100000001.img.xml"), mapXml.replace("100000000.img", "100000001.img"));
+
+            List<byte[]> gmOut = new ArrayList<>();
+            client.CharacterStore.Stored gmStored = makeStored(42L, 10L, "GmUser", 100000000L, true);
+            client.MapleClient gmClient = new client.MapleClient((b, r) -> gmOut.add(b), m -> { }, 0, 0, 0);
+            client.MapleCharacter gm = new client.MapleCharacter(gmClient, gmStored);
+            gmClient.setGameSession(new net.server.channel.ClassicGameSession(gm, 0, (p, r) -> gmOut.add(p)));
+            gmClient.setLoggedIn(true);
+
+            net.MaplePacketHandler adminHandler = net.PacketProcessor.getProcessor(0, 0)
+                    .getHandler(RecvOpcode.ADMIN_COMMAND.getValue());
+
+            FakeJdbc jdbc = new FakeJdbc()
+                    .rows("SELECT gm FROM accounts", new Object[] { true })
+                    .rows("SELECT c.id FROM characters", new Object[] { 62L })
+                    .rows("SELECT c.id,c.accountid,c.name", new Object[] { 42L, 10L, "GmUser", 33, 100000000L, 0, 1, 20000, 30000, true, 0 })
+                    .rowsFor("WHERE c.name=?", 0L)
+                    .rows("WHERE c.name=?", new Object[] { 62L, 11L, "Target", 25, 100000001L, 0, 1, 20000, 30000, false, 0 })
+                    .rows("SELECT ch.`str`,ch.dex", new Object[] { 100L, 100L, 100L, 100L, 33L, 100L, 400L, 50L, 0L, 0L, 0L, 1L, 0, 0, 400L, 50L, 0L })
+                    .rows("SELECT level,job FROM characters", new Object[] { 33, 0 })
+                    .rows("SELECT rewardedLevel,rewardedAdvancement", new Object[] { 33, 0, 0, 0, 0, 0 })
+                    .rows("SELECT meso FROM characters", new Object[] { 1000L })
+                    .rows("SELECT inventoryitemid,itemid,slot,type", new Object[0][])
+                    .rows("SELECT banned,gm FROM accounts", new Object[] { false, true })
+                    .rows("SELECT id FROM characters", new Object[] { 42L })
+                    .rows("SELECT accountid FROM characters", new Object[] { 10L })
+                    .rows("SELECT max(position)", new Object[] { 0 })
+                    .updates("INSERT INTO inventoryitems", 1)
+                    .updates("INSERT INTO inventoryequipment", 1)
+                    .updates("UPDATE characters", 1);
+
+            withFakeDatabase(jdbc::connection, () -> {
+                // Verify one packet through AdminCommandHandler for all 14 GmCommandId subcommands.
+                List<byte[]> cmds = Arrays.asList(
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.CREATE_EQUIPMENT)
+                                .u32(1002000L).text("").u8(1).text("1").text("/create 1002000 1").bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.GRANT_EXP)
+                                .u64(500L).text("/exp 500").bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SEND_CHARACTER)
+                                .text("Target").u32(100000001L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_LEVEL).u32(40L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_JOB).u32(100L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.TOGGLE_COOLDOWN).u32(0L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_STR).u32(120L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_DEX).u32(120L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_INT).u32(120L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_LUK).u32(120L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_APPEARANCE).u32(20000L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.CHASE_CHARACTER).text("Target").bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_HP).u32(500L).bytes(),
+                        new tools.data.output.PacketWriter().opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_MP).u32(200L).bytes());
+                for (int i = 0; i < cmds.size(); i++) {
+                    gmClient.setPacketHandled(true);
+                    adminHandler.handlePacket(Reflect.slea(cmds.get(i)), gmClient);
+                    check(gmClient.isPacketHandled(), "AdminCommandHandler handles GmCommandId packet #" + i);
+                }
+
+                // Client 335 (/setimmune, u8) ignored cleanly without latch packet or disconnect
+                gmOut.clear();
+                gmClient.setPacketHandled(true);
+                adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.ADMIN_COMMAND).u32(335L).u8(1).bytes()), gmClient);
+                check(gmClient.isPacketHandled() && gmOut.isEmpty(), "335 (/setimmune) ignored without reply or disconnect");
             });
         });
     }
