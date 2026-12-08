@@ -6,7 +6,6 @@ import client.MapleClient;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import net.server.channel.MapleAdminActions;
 import scripting.npc.NPCScriptManager;
@@ -15,8 +14,8 @@ import server.maps.MapSearch;
 import tools.packets.StatPackets;
 
 /**
- * GM commands typed into the chat (MoopleDEV client.command.Commands). The commands the client sends as its own GM
- * packet are in AdminCommandHandler. A command of a non-GM is ignored silently, as in MoopleDEV.
+ * Chat commands routed through {@link ClassicCommandCatalog} (MoopleDEV client.command.Commands).
+ * Commands sent by the client as ADMIN_COMMAND are handled in AdminCommandHandler.
  */
 public final class Commands {
 
@@ -28,77 +27,50 @@ public final class Commands {
 
     /** Runs the chat line if it is a command; false when it is ordinary chat. A line starting with "/" is never chat. */
     public static boolean execute(MapleClient c, String text) throws Exception {
-        String[] parts = text.trim().split("\\s+", 2);
-        String command = parts[0].toLowerCase(Locale.ROOT);
-        if (ClassicGmCommands.named(command) == ClassicGmCommands.HELP) {
-            if (c.getPlayer().canUseGmCommands()) {
-                help(c, parts.length == 2 ? parts[1] : "");
-            }
-            return true;
+        return ClassicCommandCatalog.dispatch(c, text);
+    }
+
+    static void runAdmin(MapleClient c, String args) throws IOException {
+        if (!args.trim().isEmpty()) {
+            NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.ADMIN.usage());
+        } else if (!NPCScriptManager.start(c, MapleAdminActions.NPC, "start", true)) {
+            NPCScriptManager.speak(c, MapleAdminActions.NPC, "The MapleAdmin script is missing.");
         }
-        if (command.equals("/admin") || command.equals("!admin")) {
-            if (c.getPlayer().canUseGmCommands()) {
-                if (parts.length != 1) {
-                    NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.ADMIN.usage());
-                } else if (!NPCScriptManager.start(c, MapleAdminActions.NPC, "start", true)) {
-                    NPCScriptManager.speak(c, MapleAdminActions.NPC, "The MapleAdmin script is missing.");
-                }
-            }
-            return true;
+    }
+
+    static void runGmOff(MapleClient c, String args) throws Exception {
+        if (args.trim().isEmpty()) {
+            disableGm(c);
+        } else {
+            NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.GM_OFF.usage());
         }
-        if (command.equals("/gmoff") || command.equals("!gmoff")) {
-            if (c.getPlayer().canUseGmCommands()) {
-                if (parts.length == 1) {
-                    disableGm(c);
-                } else {
-                    NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.GM_OFF.usage());
-                }
-            }
-            return true;
+    }
+
+    static void runMaxSkills(MapleClient c, String args) throws Exception {
+        if (args.trim().isEmpty()) {
+            maxSkills(c);
+        } else {
+            NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.MAX_SKILLS.usage());
         }
-        if (command.equals("/maxskills") || command.equals("!maxskills")) {
-            if (c.getPlayer().canUseGmCommands()) {
-                if (parts.length == 1) {
-                    maxSkills(c);
-                } else {
-                    NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.MAX_SKILLS.usage());
-                }
-            }
-            return true;
+    }
+
+    static void runMap(MapleClient c, String args) throws Exception {
+        String target = args.trim();
+        if (target.isEmpty()) {
+            NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.MAP.usage());
+            return;
         }
-        if (command.equals("/m") || command.equals("/map") || command.equals("!map")) {
-            if (!c.getPlayer().canUseGmCommands()) {
-                return true;
-            }
-            if (parts.length != 2) {
-                NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicGmCommands.MAP.usage());
-                return true;
-            }
-            String target = parts[1].trim();
-            if (!target.matches("[0-9]+")) {
-                searchMaps(c, target);
-                return true;
-            }
-            long map = Long.parseLong(target);
-            ClassicMaps.load(map).portal(0);
-            c.getPlayer().changeMap(map, 0);
-            return true;
+        if (!target.matches("[0-9]+")) {
+            searchMaps(c, target);
+            return;
         }
-        ClassicGmCommands questTest = ClassicGmTestCommands.named(command);
-        if (questTest != null) {
-            if (c.getPlayer().canUseGmCommands()) {
-                ClassicGmTestCommands.run(c, questTest, parts.length == 2 ? parts[1] : "");
-            }
-            return true;
-        }
-        if (command.startsWith("/")) {
-            ClassicGmCommands known = ClassicGmCommands.named(command);
-            if (known != null && parts.length == 1 && c.getPlayer().canUseGmCommands()) {
-                NPCScriptManager.speak(c, MapleAdminActions.NPC, known.usage());
-            }
-            return true;
-        }
-        return false;
+        long map = Long.parseLong(target);
+        ClassicMaps.load(map).portal(0);
+        c.getPlayer().changeMap(map, 0);
+    }
+
+    static void runHelp(MapleClient c, String name) throws IOException {
+        help(c, name);
     }
 
     /**

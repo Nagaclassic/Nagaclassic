@@ -42,13 +42,6 @@ public final class ClassicGmTestCommands {
     private ClassicGmTestCommands() {
     }
 
-    /** The command for a chat word (/item, !item, ...), or null. */
-    static ClassicGmCommands named(String command) {
-        ClassicGmCommands known = ClassicGmCommands.named(command);
-        return known == ClassicGmCommands.ITEM || known == ClassicGmCommands.MOB || known == ClassicGmCommands.KILL_MOB
-                || known == ClassicGmCommands.KILL_ALL ? known : null;
-    }
-
     static void run(MapleClient c, ClassicGmCommands command, String arguments) throws Exception {
         String[] words = arguments.trim().isEmpty() ? new String[0] : arguments.trim().split("\\s+");
         synchronized (c.getGameSession()) {

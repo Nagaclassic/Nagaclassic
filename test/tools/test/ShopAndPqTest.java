@@ -90,6 +90,7 @@ public final class ShopAndPqTest {
         testPlayerSlashCommands();
         testPetAutoPotions();
         testAdminCommands();
+        testCommandRegistry();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -1756,6 +1757,7 @@ public final class ShopAndPqTest {
                     .getHandler(RecvOpcode.ADMIN_COMMAND.getValue());
 
             FakeJdbc jdbc = new FakeJdbc()
+                    .rowsFor("SELECT gm FROM accounts", 11L, new Object[] { false })
                     .rows("SELECT gm FROM accounts", new Object[] { true })
                     .rows("SELECT c.id FROM characters", new Object[] { 62L })
                     .rowsFor("WHERE c.name=?", 0L)
@@ -1887,6 +1889,83 @@ public final class ShopAndPqTest {
                 checkEquals(0, res.status, "Expired tempban allows login (status 0)");
                 check(expiredBanJdbc.log.stream().anyMatch(l -> l.contains("UPDATE accounts SET tempban=NULL")),
                         "Expired tempban clears accounts.tempban");
+            });
+        });
+    }
+
+    private static void testCommandRegistry() throws Exception {
+        withTempWzPath("mscw-cmd-registry-test", root -> {
+            Path skillDir = root.resolve("Skill.wz");
+            Path stringDir = root.resolve("String.wz");
+            Path mapDir = root.resolve("Map.wz").resolve("Map").resolve("Map1");
+            Files.createDirectories(skillDir);
+            Files.createDirectories(stringDir);
+            Files.createDirectories(mapDir);
+            writeXml(skillDir.resolve("100.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"100.img\"><imgdir name=\"skill\">"
+                            + "<imgdir name=\"1001003\"><imgdir name=\"level\"><imgdir name=\"1\"><int name=\"mpCon\" value=\"8\"/></imgdir>"
+                            + "</imgdir></imgdir></imgdir></imgdir>");
+            writeXml(stringDir.resolve("Skill.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"Skill.img\">"
+                            + "<imgdir name=\"100\"><string name=\"bookName\" value=\"Warrior\"/></imgdir>"
+                            + "<imgdir name=\"1001003\"><string name=\"name\" value=\"Iron Body\"/></imgdir></imgdir>");
+            String mapXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><imgdir name=\"100000000.img\">"
+                    + "<imgdir name=\"info\"><int name=\"returnMap\" value=\"100000000\"/></imgdir>"
+                    + "<imgdir name=\"portal\"><imgdir name=\"0\"><string name=\"pn\" value=\"sp\"/><int name=\"pt\" value=\"0\"/>"
+                    + "<int name=\"x\" value=\"0\"/><int name=\"y\" value=\"0\"/><int name=\"tm\" value=\"999999999\"/><string name=\"tn\" value=\"\"/>"
+                    + "</imgdir></imgdir></imgdir>";
+            writeXml(mapDir.resolve("100000000.img.xml"), mapXml);
+            writeXml(mapDir.resolve("100000001.img.xml"), mapXml.replace("100000000.img", "100000001.img"));
+
+            FakeJdbc jdbc = new FakeJdbc()
+                    .rowsFor("SELECT gm FROM accounts", 11L, new Object[] { false })
+                    .rows("SELECT gm FROM accounts", new Object[] { true })
+                    .rows("SELECT c.id FROM characters", new Object[] { 42L })
+                    .rows("SELECT c.id,c.accountid,c.name", new Object[] { 42L, 10L, "GmReg", 33, 100000001L, 0, 1, 20000, 30000, true, 0 })
+                    .rows("SELECT ch.`str`,ch.dex", new Object[] { 100L, 100L, 100L, 100L, 33L, 100L, 400L, 50L, 0L, 0L, 0L, 1L, 0, 0, 400L, 50L, 0L })
+                    .rows("SELECT level,job FROM characters", new Object[] { 33, 0 })
+                    .rows("SELECT rewardedLevel,rewardedAdvancement", new Object[] { 33, 0, 0, 0, 0, 0 })
+                    .rows("SELECT meso FROM characters", new Object[] { 1000L })
+                    .rows("SELECT inventoryitemid,itemid,slot,type", new Object[0][])
+                    .rows("SELECT banned,gm FROM accounts", new Object[] { false, true })
+                    .rows("SELECT id FROM characters", new Object[] { 42L })
+                    .updates("UPDATE characters", 1);
+
+            List<byte[]> gmOut = new ArrayList<>();
+            client.CharacterStore.Stored gmStored = makeStored(42L, 10L, "GmReg", 100000000L, true);
+            client.MapleClient gmClient = new client.MapleClient((b, r) -> gmOut.add(b), m -> { }, 0, 0, 0);
+            client.MapleCharacter gm = new client.MapleCharacter(gmClient, gmStored);
+            gmClient.setGameSession(new net.server.channel.ClassicGameSession(gm, 0, (p, r) -> gmOut.add(p)));
+            gmClient.setLoggedIn(true);
+
+            List<byte[]> playerOut = new ArrayList<>();
+            client.CharacterStore.Stored playerStored = makeStored(62L, 11L, "Normal", 100000000L, false);
+            client.MapleClient playerClient = new client.MapleClient((b, r) -> playerOut.add(b), m -> { }, 0, 0, 0);
+            client.MapleCharacter player = new client.MapleCharacter(playerClient, playerStored);
+            playerClient.setGameSession(new net.server.channel.ClassicGameSession(player, 0, (p, r) -> playerOut.add(p)));
+            playerClient.setLoggedIn(true);
+
+            withFakeDatabase(jdbc::connection, () -> {
+                check(!client.command.Commands.execute(gmClient, "hello world"), "Plain text is ordinary chat");
+                check(!client.command.Commands.execute(gmClient, "!hello"), "Unknown ! word is ordinary chat");
+                check(client.command.Commands.execute(gmClient, "/unknown") && gmOut.isEmpty(), "Unknown / line is suppressed silently");
+                check(client.command.Commands.execute(gmClient, "/p hi") && gmOut.isEmpty(), "Client PLAYER /p is not broadcast on chat");
+                check(!client.command.Commands.execute(gmClient, "!p hi"), "!p is not intercepted as PLAYER slash command");
+
+                check(!client.command.Commands.execute(playerClient, "!admin") && playerOut.isEmpty(), "Non-GM !admin is ordinary chat with zero side effect");
+                check(client.command.Commands.execute(playerClient, "/admin") && playerOut.isEmpty(), "Non-GM /admin has zero side effect");
+
+                gmOut.clear();
+                check(client.command.Commands.execute(gmClient, "/block") && !gmOut.isEmpty(), "GM /block with 0 args opens usage dialogue");
+                gmOut.clear();
+                check(client.command.Commands.execute(gmClient, "/m 100000001") && gm.getMapId() == 100000001L, "GM /m warps to target map");
+
+                gmOut.clear();
+                check(client.command.Commands.execute(gmClient, "/gmoff") && !gm.canUseGmCommands(), "GM /gmoff disables GM commands for session");
+                gmOut.clear();
+                check(!client.command.Commands.execute(gmClient, "!maxskills") && gmOut.isEmpty(), "After /gmoff, !maxskills is ordinary chat");
+                check(client.command.Commands.execute(gmClient, "/m 100000000") && gm.getMapId() == 100000001L && gmOut.isEmpty(),
+                        "After /gmoff, /m has no effect");
             });
         });
     }

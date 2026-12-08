@@ -109,7 +109,15 @@ public enum ClassicGmCommands {
         return "#b" + syntax() + "#k\r\n" + explanation + "\r\n" + protocol;
     }
 
-    private String syntax() {
+    String summary() {
+        return summary;
+    }
+
+    int subtype() {
+        return subtype;
+    }
+
+    String syntax() {
         return arguments.isEmpty() ? name : name + " " + arguments;
     }
 }
