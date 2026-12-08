@@ -29,22 +29,37 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.AbstractMaplePacketHandler;
 import net.server.channel.ClassicGameSession;
+import server.MapleItemInformationProvider;
 import tools.data.input.SeekableLittleEndianAccessor;
 
 /**
- * NagaClassic: writer 18.11 1A0DF70 (06.11 1A9DF00) sends mode 0 with one preset's changed keys:
- * u8 preset, u32, u32, u8 count, then per key u8 key index, u8 type, u32 action.
- * Modes 1 and 2 (pet potions), 3 (preset selection) and 4 are not handled yet.
+ * Handles C2S 0x0199: mode 0 (keymap changes @ 0x141A0DF70), mode 1 (pet auto HP potion @ 0x141A02A60)
+ * and mode 2 (pet auto MP potion @ 0x141A02AF0). Modes 3 and 4 have no client login restore path.
  */
 public final class KeymapChangeHandler extends AbstractMaplePacketHandler {
+
+    private static final int MODE_KEYMAP = 0, MODE_PET_AUTO_HP = 1, MODE_PET_AUTO_MP = 2;
 
     @Override
     public void handlePacket(SeekableLittleEndianAccessor slea, MapleClient c) {
         final ClassicGameSession s = c.getGameSession();
         run(c, () -> {
             synchronized (s) {
+                if (slea.available() == 0) {
+                    throw new IOException("Missing keymap operation");
+                }
                 int mode = slea.readByte() & 0xff;
-                if (mode != 0) {
+                if (mode == MODE_PET_AUTO_HP || mode == MODE_PET_AUTO_MP) {
+                    boolean mp = mode == MODE_PET_AUTO_MP;
+                    requireAvailable(slea, 4);
+                    int itemId = slea.readInt();
+                    if (itemId < 0 || (itemId != 0 && !MapleItemInformationProvider.getInstance().isAutoPotion(itemId, mp))) {
+                        throw new IOException("Invalid pet auto potion item ID");
+                    }
+                    c.getPlayer().changeAutoPotion(mp, itemId);
+                    return true;
+                }
+                if (mode != MODE_KEYMAP) {
                     return false;
                 }
                 int preset = slea.readByte() & 0xff;

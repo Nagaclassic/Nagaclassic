@@ -314,9 +314,12 @@ public class MapleCharacter implements MapleMapObject {
         return client;
     }
 
-    /** MoopleDEV sendKeymap: the stored function keys of every preset, sent once per login. */
+    /** MoopleDEV sendKeymap: the stored function keys and pet auto potions, sent once per login. */
     public void sendKeymap() throws Exception {
         announce(tools.packets.KeymapPackets.getKeymap(KeymapStore.load(record.id), KeymapStore.loadQuickslots(record.id)), "local_keymap");
+        int[] autoPotions = KeymapStore.loadAutoPotions(record.id);
+        announce(tools.packets.KeymapPackets.petAutoHp(autoPotions[0]), "local_pet_auto_hp");
+        announce(tools.packets.KeymapPackets.petAutoMp(autoPotions[1]), "local_pet_auto_mp");
     }
 
     /** MoopleDEV changeKeybinding for one preset; NagaClassic commits the keys at once. */
@@ -327,6 +330,11 @@ public class MapleCharacter implements MapleMapObject {
     /** NagaClassic: the quick slot bar (32 keys), committed at once. */
     public void changeQuickslots(int[] keys) throws Exception {
         KeymapStore.changeQuickslots(record.id, keys);
+    }
+
+    /** Persists one Pet Auto Potion slot (HP or MP). */
+    public void changeAutoPotion(boolean mp, int itemId) throws Exception {
+        KeymapStore.changeAutoPotion(record.id, mp, itemId);
     }
 
     public void announce(byte[] packet) {

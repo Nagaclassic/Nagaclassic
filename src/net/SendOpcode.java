@@ -86,6 +86,8 @@ public enum SendOpcode implements Opcode {
     CASH_SHOP_RESULT,
     CHARACTER_CREATION_OPENED,
     KEYMAP,
+    PET_AUTO_HP,
+    PET_AUTO_MP,
     OPEN_NPC_SHOP,
     CONFIRM_SHOP_TRANSACTION,
     REACTOR_CHANGE_STATE,

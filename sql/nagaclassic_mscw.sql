@@ -352,6 +352,18 @@ CREATE TABLE IF NOT EXISTS `quickslot` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for table `pet_autopotion` (pet auto HP/MP potion item IDs; C2S 0x0199 modes 1..2, S2C 0x05F4..0x05F5)
+--
+
+CREATE TABLE IF NOT EXISTS `pet_autopotion` (
+  `characterid` bigint unsigned NOT NULL,
+  `hp_item` int unsigned NOT NULL DEFAULT '0',
+  `mp_item` int unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`characterid`),
+  CONSTRAINT `pet_autopotion_character` FOREIGN KEY (`characterid`) REFERENCES `characters` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
 -- Table structure for table `questprogress`
 --
 

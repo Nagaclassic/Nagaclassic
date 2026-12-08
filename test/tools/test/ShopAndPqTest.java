@@ -87,6 +87,7 @@ public final class ShopAndPqTest {
         testCitizenshipCore();
         testCitizenshipDialogueAndScripts();
         testWhisperAndFindProtocol();
+        testPetAutoPotions();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -1592,5 +1593,93 @@ public final class ShopAndPqTest {
                         boolean.class, int.class),
                 id, accountId, name, 33, map, 0, 1, 20000, 30000,
                 Collections.emptyMap(), Collections.emptyMap(), runtime, gm, 0);
+    }
+
+    private static void testPetAutoPotions() throws Exception {
+        withTempWzPath("mscw-autopot-test", root -> {
+            Path consume = root.resolve("Item.wz").resolve("Consume");
+            Files.createDirectories(consume);
+            writeXml(consume.resolve("0200.img.xml"),
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<imgdir name=\"0200.img\">\n"
+                    + "  <imgdir name=\"02000000\"><imgdir name=\"spec\"><int name=\"hp\" value=\"50\"/></imgdir></imgdir>\n"
+                    + "  <imgdir name=\"02000003\"><imgdir name=\"spec\"><int name=\"mp\" value=\"100\"/></imgdir></imgdir>\n"
+                    + "  <imgdir name=\"02000004\"><imgdir name=\"spec\"><int name=\"hpR\" value=\"50\"/><int name=\"mpR\" value=\"50\"/></imgdir></imgdir>\n"
+                    + "</imgdir>\n");
+
+            List<byte[]> out = new ArrayList<>();
+            client.CharacterStore.Stored stored = makeStored(42L, 9L, "Alice", 100000000L, false);
+            client.MapleClient mc = new client.MapleClient((b, r) -> out.add(b), m -> { }, 0, 0, 0);
+            client.MapleCharacter chr = new client.MapleCharacter(mc, stored);
+            mc.setGameSession(new net.server.channel.ClassicGameSession(chr, 0, (p, r) -> out.add(p)));
+            mc.setLoggedIn(true);
+
+            net.MaplePacketHandler handler = net.PacketProcessor.getProcessor(0, 0)
+                    .getHandler(RecvOpcode.CHANGE_KEYMAP.getValue());
+
+            FakeJdbc jdbc = new FakeJdbc()
+                    .rows("SELECT preset,`key`,type,action FROM keymap")
+                    .rows("SELECT slots FROM quickslot")
+                    .rows("SELECT hp_item,mp_item FROM pet_autopotion", new Object[] { 2000000, 2000003 })
+                    .updates("INSERT INTO pet_autopotion", 1);
+
+            withFakeDatabase(jdbc::connection, () -> {
+                // Mode 1 (HP potion) & clear (0)
+                mc.setPacketHandled(true);
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.CHANGE_KEYMAP).u8(1).u32(2000000L).bytes()), mc);
+                check(mc.isPacketHandled(), "0x0199 mode 1 accepts HP potion 2000000");
+
+                mc.setPacketHandled(true);
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.CHANGE_KEYMAP).u8(1).u32(2000004L).bytes()), mc);
+                check(mc.isPacketHandled(), "0x0199 mode 1 accepts Elixir hpR potion 2000004");
+
+                mc.setPacketHandled(true);
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.CHANGE_KEYMAP).u8(1).u32(0L).bytes()), mc);
+                check(mc.isPacketHandled(), "0x0199 mode 1 accepts 0 to clear");
+
+                // Mode 2 (MP potion)
+                mc.setPacketHandled(true);
+                handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.CHANGE_KEYMAP).u8(2).u32(2000003L).bytes()), mc);
+                check(mc.isPacketHandled(), "0x0199 mode 2 accepts MP potion 2000003");
+
+                check(jdbc.log.stream().anyMatch(s -> s.contains("INSERT INTO pet_autopotion") && s.contains("hp_item") && s.contains("2000000")),
+                        "Mode 1 persists hp_item");
+                check(jdbc.log.stream().anyMatch(s -> s.contains("INSERT INTO pet_autopotion") && s.contains("mp_item") && s.contains("2000003")),
+                        "Mode 2 persists mp_item");
+
+                // Invalid item IDs throw IOException
+                for (int[] bad : new int[][] { { 1, 2000003 }, { 2, 2000000 }, { 1, 1002000 } }) {
+                    boolean threw = false;
+                    try {
+                        handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                                .opcode(RecvOpcode.CHANGE_KEYMAP).u8(bad[0]).u32(Integer.toUnsignedLong(bad[1])).bytes()), mc);
+                    } catch (Exception expected) {
+                        threw = expected.getCause() instanceof IOException || expected instanceof IOException;
+                    }
+                    check(threw, "0x0199 mode " + bad[0] + " rejects non-matching item " + bad[1]);
+                }
+
+                // Modes 3 and 4 remain unhandled without disconnect
+                for (int unsupported : new int[] { 3, 4 }) {
+                    mc.setPacketHandled(true);
+                    handler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                            .opcode(RecvOpcode.CHANGE_KEYMAP).u8(unsupported).u8(1).bytes()), mc);
+                    check(!mc.isPacketHandled(), "0x0199 mode " + unsupported + " stays unhandled");
+                }
+
+                // Login restore via sendKeymap emits KEYMAP + 0x05F4 + 0x05F5
+                out.clear();
+                chr.sendKeymap();
+                checkEquals(3, out.size(), "sendKeymap sends KEYMAP, PET_AUTO_HP and PET_AUTO_MP");
+                check(Arrays.equals(out.get(1), tools.packets.KeymapPackets.petAutoHp(2000000)),
+                        "Login restore sends S2C 0x05F4 PET_AUTO_HP");
+                check(Arrays.equals(out.get(2), tools.packets.KeymapPackets.petAutoMp(2000003)),
+                        "Login restore sends S2C 0x05F5 PET_AUTO_MP");
+            });
+        });
     }
 }

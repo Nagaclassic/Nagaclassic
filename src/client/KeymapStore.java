@@ -108,4 +108,31 @@ public final class KeymapStore {
             upsert.executeUpdate();
         }
     }
+
+    /** Returns {hpItemId, mpItemId} for Pet Auto Potions (0 when unset). */
+    public static int[] loadAutoPotions(long characterId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement query = connection.prepareStatement("SELECT hp_item,mp_item FROM pet_autopotion WHERE characterid=?")) {
+            query.setLong(1, characterId);
+            try (ResultSet rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    return new int[] { 0, 0 };
+                }
+                return new int[] { rows.getInt(1), rows.getInt(2) };
+            }
+        }
+    }
+
+    /** Persists one Pet Auto Potion slot (C2S 0x0199 mode 1 = HP, mode 2 = MP). */
+    public static void changeAutoPotion(long characterId, boolean mp, int itemId) throws SQLException {
+        String column = mp ? "mp_item" : "hp_item";
+        String sql = "INSERT INTO pet_autopotion(characterid," + column + ") VALUES (?,?)"
+                + " ON DUPLICATE KEY UPDATE " + column + "=VALUES(" + column + ")";
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement upsert = connection.prepareStatement(sql)) {
+            upsert.setLong(1, characterId);
+            upsert.setInt(2, itemId);
+            upsert.executeUpdate();
+        }
+    }
 }

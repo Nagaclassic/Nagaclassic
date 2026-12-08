@@ -68,6 +68,21 @@ public final class MapleItemInformationProvider {
         return spec == null ? 0 : MapleDataTool.getValueInt(spec, "hp", 0);
     }
 
+    /** Valid Consume potion for Pet Auto HP (0x1417E9E20) or Pet Auto MP (0x1417EA120). */
+    public boolean isAutoPotion(int itemId, boolean mp) throws IOException {
+        if (itemId / 1000000 != 2) {
+            return false;
+        }
+        MapleData item = getItemData(itemId);
+        MapleData spec = item == null ? null : MapleDataTool.child(item, "spec");
+        if (spec == null) {
+            return false;
+        }
+        int flat = MapleDataTool.getValueInt(spec, mp ? "mp" : "hp", 0);
+        int rate = MapleDataTool.getValueInt(spec, mp ? "mpR" : "hpR", 0);
+        return flat >= 0 && rate >= 0 && (flat > 0 || rate > 0);
+    }
+
     /**
      * The node of a USE, SETUP or ETC item (Item.wz/Consume|Install|Etc/&lt;group&gt;.img/&lt;id&gt;), or null when
      * the item does not exist.

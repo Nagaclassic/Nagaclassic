@@ -28,5 +28,7 @@ final class KeymapCases {
         });
         c.put("keymap.quickslots", () -> KeymapPackets.getKeymap(Collections.emptyMap(), new int[] {44, 82, 71, 73, 29, 83, 79, 81, 2, 3, 4, 5, 16,
                 17, 18, 19, 6, 7, 8, 9, 20, 30, 31, 32, 10, 11, 33, 34, 37, 38, 49, 50}));
+        c.put("keymap.petAutoHp", () -> KeymapPackets.petAutoHp(2000000));
+        c.put("keymap.petAutoMp", () -> KeymapPackets.petAutoMp(2000003));
     }
 }

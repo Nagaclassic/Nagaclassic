@@ -48,6 +48,11 @@ final class SocialCases {
         c.put("miniroom.chat", () -> tools.packets.MiniRoomPackets.chat(0, (client.CharacterStore.Stored) PacketCases.stored(42L), "hi"));
         c.put("miniroom.exit", () -> tools.packets.MiniRoomPackets.exit(1, 2));
         c.put("miniroom.tradeMeso", () -> tools.packets.MiniRoomPackets.tradeMeso(0, 1000L));
+        c.put("social.findResult", () -> tools.packets.SocialPackets.findResult("Friend", 1, 100000000L));
+        c.put("social.whisperAck", () -> tools.packets.SocialPackets.whisperAck(false, "Pal", true, false));
+        c.put("social.whisperBlocked", () -> tools.packets.SocialPackets.whisperBlocked("Pal", false));
+        c.put("social.whisperReceive", () -> tools.packets.SocialPackets.whisperReceive(42L, "Walker", 1, false, "hi"));
+        c.put("social.whisperWarningReceive", () -> tools.packets.SocialPackets.whisperWarningReceive("Admin", "warn"));
     }
 
     static Object contact(long id, String name, boolean accepted, long requestedBy) throws Exception {

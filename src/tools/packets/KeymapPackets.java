@@ -42,4 +42,14 @@ public final class KeymapPackets {
         }
         return mplew.bytes();
     }
+
+    /** S2C 0x05F4 Pet Auto HP potion ID (CFuncKeyMappedMan::OnPacket @ 0x141A01890). */
+    public static byte[] petAutoHp(int itemId) {
+        return new PacketWriter().opcode(SendOpcode.PET_AUTO_HP).u32(Integer.toUnsignedLong(itemId)).bytes();
+    }
+
+    /** S2C 0x05F5 Pet Auto MP potion ID (CFuncKeyMappedMan::OnPacket @ 0x141A01890). */
+    public static byte[] petAutoMp(int itemId) {
+        return new PacketWriter().opcode(SendOpcode.PET_AUTO_MP).u32(Integer.toUnsignedLong(itemId)).bytes();
+    }
 }
