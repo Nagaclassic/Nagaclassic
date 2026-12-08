@@ -73,6 +73,10 @@ public final class Commands {
         help(c, name);
     }
 
+    static void runGmCmd(MapleClient c, String args) throws IOException {
+        NPCScriptManager.speak(c, MapleAdminActions.NPC, ClassicCommandCatalog.categorizedSummary());
+    }
+
     /**
      * /m &lt;text&gt;: the matching maps (MapSearch).
      * - Exactly one match: the GM moves there, as with /m &lt;map ID&gt;.

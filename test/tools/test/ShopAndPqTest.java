@@ -91,6 +91,7 @@ public final class ShopAndPqTest {
         testPetAutoPotions();
         testAdminCommands();
         testCommandRegistry();
+        testGmCmd();
         System.out.println("ShopAndPqTest PASSED (" + checks + " checks)");
     }
 
@@ -1967,6 +1968,69 @@ public final class ShopAndPqTest {
                 check(client.command.Commands.execute(gmClient, "/m 100000000") && gm.getMapId() == 100000001L && gmOut.isEmpty(),
                         "After /gmoff, /m has no effect");
             });
+        });
+    }
+
+    private static void testGmCmd() throws Exception {
+        FakeJdbc jdbc = new FakeJdbc()
+                .rowsFor("SELECT gm FROM accounts", 11L, new Object[] { false })
+                .rows("SELECT gm FROM accounts", new Object[] { true })
+                .rows("SELECT banned,gm FROM accounts", new Object[] { false, true });
+
+        List<byte[]> gmOut = new ArrayList<>();
+        client.CharacterStore.Stored gmStored = makeStored(42L, 10L, "GmList", 100000000L, true);
+        client.MapleClient gmClient = new client.MapleClient((b, r) -> gmOut.add(b), m -> { }, 0, 0, 0);
+        client.MapleCharacter gm = new client.MapleCharacter(gmClient, gmStored);
+        gmClient.setGameSession(new net.server.channel.ClassicGameSession(gm, 0, (p, r) -> gmOut.add(p)));
+        gmClient.setLoggedIn(true);
+
+        List<byte[]> playerOut = new ArrayList<>();
+        client.CharacterStore.Stored playerStored = makeStored(62L, 11L, "Normal", 100000000L, false);
+        client.MapleClient playerClient = new client.MapleClient((b, r) -> playerOut.add(b), m -> { }, 0, 0, 0);
+        client.MapleCharacter player = new client.MapleCharacter(playerClient, playerStored);
+        playerClient.setGameSession(new net.server.channel.ClassicGameSession(player, 0, (p, r) -> playerOut.add(p)));
+        playerClient.setLoggedIn(true);
+
+        net.MaplePacketHandler chatHandler = net.PacketProcessor.getProcessor(0, 0)
+                .getHandler(RecvOpcode.GENERAL_CHAT.getValue());
+        byte[] slashGmCmd = new tools.data.output.PacketWriter()
+                .opcode(RecvOpcode.GENERAL_CHAT).u32(1L).text("/gmcmd").u8(3).bytes();
+        byte[] bangGmCmd = new tools.data.output.PacketWriter()
+                .opcode(RecvOpcode.GENERAL_CHAT).u32(2L).text("!gmcmd").u8(3).bytes();
+
+        withFakeDatabase(jdbc::connection, () -> {
+            chatHandler.handlePacket(Reflect.slea(slashGmCmd), gmClient);
+            checkEquals(1, gmOut.size(), "GM /gmcmd sends one SCRIPT_DIALOGUE packet");
+            tools.data.input.SeekableLittleEndianAccessor r = new tools.data.input.GenericSeekableLittleEndianAccessor(
+                    new tools.data.input.ByteArrayByteStream(gmOut.get(0)));
+            checkEquals(net.SendOpcode.SCRIPT_DIALOGUE.getValue(), r.readShort() & 0xffff, "/gmcmd uses SCRIPT_DIALOGUE");
+            r.readInt();
+            r.readByte();
+            checkEquals(net.server.channel.MapleAdminActions.NPC, r.readInt() & 0xffffffffL, "/gmcmd speaks as MapleAdmin 900001");
+            r.readByte();
+            r.readByte();
+            r.readShort();
+            r.readByte();
+            String body = r.readMapleAsciiString();
+            int playerIdx = body.indexOf("[SPIELER]");
+            int gmIdx = body.indexOf("[GM]");
+            check(playerIdx >= 0 && gmIdx > playerIdx, "/gmcmd lists [SPIELER] followed by [GM]");
+            check(body.contains("/p <message>") && body.contains("/partyexpel <character>")
+                    && body.contains("/gmcmd") && body.contains("/block") && body.contains("/apget"),
+                    "/gmcmd includes client PLAYER and client/server GM commands");
+
+            chatHandler.handlePacket(Reflect.slea(slashGmCmd), playerClient);
+            check(playerOut.isEmpty(), "Non-GM /gmcmd produces no dialogue or chat");
+
+            chatHandler.handlePacket(Reflect.slea(bangGmCmd), playerClient);
+            checkEquals(1, playerOut.size(), "Non-GM !gmcmd broadcasts as ordinary field chat");
+            check(Arrays.equals(playerOut.get(0), tools.packets.FieldPackets.playerChat(player.getId(), false,
+                    "!gmcmd".getBytes(java.nio.charset.StandardCharsets.UTF_8))), "Non-GM !gmcmd equals field playerChat");
+
+            gm.disableGm();
+            gmOut.clear();
+            chatHandler.handlePacket(Reflect.slea(slashGmCmd), gmClient);
+            check(gmOut.isEmpty(), "After /gmoff, /gmcmd has no effect");
         });
     }
 

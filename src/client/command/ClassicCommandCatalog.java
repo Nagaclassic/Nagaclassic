@@ -85,6 +85,7 @@ public final class ClassicCommandCatalog {
         registerPlayer("/pet <message>", "Local pet speech bubble (requires pet closeness >= 15, no packet)", "pet");
 
         // Server GM chat commands forwarded over GENERAL_CHAT (0x00E9) for GMs (Tier 0 @ 0x1418D1CE0).
+        registerServerGm("/gmcmd", "Show categorized SPIELER and GM commands (Client + Server)", Commands::runGmCmd, "gmcmd");
         registerServerGm(ClassicGmCommands.HELP, Commands::runHelp, "gmcommand", "gmcommands");
         registerServerGm(ClassicGmCommands.ADMIN, Commands::runAdmin, "admin");
         registerServerGm(ClassicGmCommands.GM_OFF, Commands::runGmOff, "gmoff");
@@ -131,7 +132,16 @@ public final class ClassicCommandCatalog {
     }
 
     private static void registerServerGm(ClassicGmCommands help, ChatAction action, String... names) {
-        add(new Entry(Level.GM, Origin.SERVER_CHAT, help.syntax(), help.summary(), -1, help, action), names);
+        registerServerGm(help.syntax(), help.summary(), action, help, names);
+    }
+
+    private static void registerServerGm(String syntax, String description, ChatAction action, String... names) {
+        registerServerGm(syntax, description, action, null, names);
+    }
+
+    private static void registerServerGm(String syntax, String description, ChatAction action,
+            ClassicGmCommands help, String... names) {
+        add(new Entry(Level.GM, Origin.SERVER_CHAT, syntax, description, -1, help, action), names);
     }
 
     private static void registerClientAdmin(ClassicGmCommands help, String... names) {
@@ -178,5 +188,23 @@ public final class ClassicCommandCatalog {
             NPCScriptManager.speak(c, MapleAdminActions.NPC, entry.usage());
         }
         return true;
+    }
+
+    /** Formats registered SPIELER and GM commands for /gmcmd. */
+    static String categorizedSummary() {
+        StringBuilder out = new StringBuilder("#eCommand Overview (Client + Server)#n\r\n");
+        appendSection(out, "[SPIELER]", Level.PLAYER);
+        appendSection(out, "[GM]", Level.GM);
+        return out.toString();
+    }
+
+    private static void appendSection(StringBuilder out, String heading, Level level) {
+        out.append("\r\n#e").append(heading).append("#n\r\n");
+        for (Entry entry : ALL_ENTRIES) {
+            if (entry.level == level) {
+                out.append("#b").append(entry.syntax).append("#k - ").append(entry.origin.label)
+                   .append(": ").append(entry.description).append("\r\n");
+            }
+        }
     }
 }
