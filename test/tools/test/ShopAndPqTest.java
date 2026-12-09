@@ -1833,7 +1833,14 @@ public final class ShopAndPqTest {
                         && Arrays.equals(gmOut.get(gmOut.size() - 1), tools.packets.NpcPackets.policeBlock(tools.packets.NpcPackets.POLICE_SUSPICIOUS_ACTIVITY)),
                         "/forceddc sends 0x027D type 10 (SP[6144]) and closes session");
 
-                // /block (0x01B8): invalid bounds rejected; valid blocks target, kicks online session, enforces tempban on login
+                // /skill unknown ID ignores silently without invented dialogue
+                gmOut.clear();
+                gmClient.setPacketHandled(true);
+                adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.SET_SKILL).u32(9999999L).u32(1L).bytes()), gmClient);
+                check(gmClient.isPacketHandled() && gmOut.isEmpty(), "Unknown skill ID ignored without invented dialogue");
+
+                // /block (0x01B8): invalid bounds rejected silently; valid blocks target, kicks online session, enforces tempban on login
                 client.CharacterStore.Stored targetStored = makeStored(62L, 11L, "Target", 100000001L, false);
                 boolean[] targetKicked = { false };
                 client.MapleClient targetClient = new client.MapleClient((b, r) -> { }, m -> { }, 0, 0, 0);
@@ -1845,14 +1852,16 @@ public final class ShopAndPqTest {
                 storage.addPlayer(targetChr);
                 try {
                     jdbc.log.clear();
+                    gmOut.clear();
                     adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
                             .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.BLOCK_CHARACTER).text("Target").u32(17L).u32(3L).bytes()), gmClient);
-                    check(!targetKicked[0] && jdbc.log.stream().noneMatch(l -> l.contains("UPDATE accounts")), "/block out-of-range reason rejected");
+                    check(!targetKicked[0] && gmOut.isEmpty() && jdbc.log.stream().noneMatch(l -> l.contains("UPDATE accounts")), "/block out-of-range reason rejected without invented dialogue");
 
+                    gmOut.clear();
                     adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
                             .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.BLOCK_CHARACTER).text("Target").u32(2L).u32(3L).bytes()), gmClient);
-                    check(targetKicked[0] && jdbc.log.stream().anyMatch(l -> l.contains("UPDATE accounts SET tempban=?,banreason=?,banmessage=?,greason=? WHERE id=?")),
-                            "/block 2 3h updates accounts.tempban and kicks online target");
+                    check(targetKicked[0] && gmOut.isEmpty() && jdbc.log.stream().anyMatch(l -> l.contains("UPDATE accounts SET tempban=?,banreason=?,banmessage=?,greason=? WHERE id=?")),
+                            "/block 2 3h updates accounts.tempban and kicks online target without invented confirmation");
                 } finally {
                     storage.removePlayer(targetChr);
                 }
@@ -2012,9 +2021,10 @@ public final class ShopAndPqTest {
             r.readShort();
             r.readByte();
             String body = r.readMapleAsciiString();
-            int playerIdx = body.indexOf("[SPIELER]");
-            int gmIdx = body.indexOf("[GM]");
-            check(playerIdx >= 0 && gmIdx > playerIdx, "/gmcmd lists [SPIELER] followed by [GM]");
+            int playerIdx = body.indexOf("#ePLAYER#n");
+            int gmIdx = body.indexOf("#eGM#n");
+            check(playerIdx >= 0 && gmIdx > playerIdx, "/gmcmd lists PLAYER followed by GM");
+            check(!body.contains("0x") && !body.contains("[SPIELER]"), "/gmcmd omits opcodes and German labels");
             check(body.contains("/p <message>") && body.contains("/partyexpel <character>")
                     && body.contains("/gmcmd") && body.contains("/block") && body.contains("/apget"),
                     "/gmcmd includes client PLAYER and client/server GM commands");
@@ -2136,6 +2146,17 @@ public final class ShopAndPqTest {
                 groupChatHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
                         .opcode(RecvOpcode.GROUP_CHAT).u8(9).u16(0).text("bad").bytes()), aliceClient);
                 check(!aliceClient.isPacketHandled(), "GROUP_CHAT invalid kind=9 rejected");
+
+                aliceClient.setPacketHandled(true);
+                groupChatHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.GROUP_CHAT).u8(1).u16(7)
+                        .u32(1).u32(2).u32(3).u32(4).u32(5).u32(6).u32(7).text("overflow").bytes()), aliceClient);
+                check(!aliceClient.isPacketHandled(), "GROUP_CHAT party > MapleParty.MAX_MEMBERS rejected");
+
+                aliceClient.setPacketHandled(true);
+                groupChatHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.GROUP_CHAT).u8(0).u16(3).u32(1).u32(2).u32(3).text("overflow").bytes()), aliceClient);
+                check(!aliceClient.isPacketHandled(), "GROUP_CHAT buddy > contacts.size() rejected");
 
                 // 4. Non-leader cannot /partyexpel; leader expels Bob via FlatBuffer action=5, tag=4, u64 targetId
                 aliceOut.clear();

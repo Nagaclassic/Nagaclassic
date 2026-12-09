@@ -6,6 +6,7 @@ import client.ClassicBuddyStore;
 import client.MapleClient;
 import java.io.IOException;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import net.AbstractMaplePacketHandler;
 import net.server.channel.ClassicGameSession;
@@ -19,9 +20,6 @@ import tools.packets.SocialPackets;
  */
 public final class GroupChatHandler extends AbstractMaplePacketHandler {
 
-    private static final int MAX_RECIPIENTS = 200;
-    private static final int MAX_CHAT_BYTES = 1024;
-
     @Override
     public void handlePacket(SeekableLittleEndianAccessor slea, MapleClient c) {
         final ClassicGameSession session = c.getGameSession();
@@ -31,14 +29,22 @@ public final class GroupChatHandler extends AbstractMaplePacketHandler {
             }
             int kind = slea.readByte() & 255;
             int count = slea.readShort() & 0xffff;
-            if (count > MAX_RECIPIENTS || slea.available() < count * 4L + 2) {
+            // Client encodes count=0 for guild (0x1415AE2A0), party members (<= MAX_MEMBERS) or buddy list entries.
+            if (slea.available() < count * 4L + 2) {
+                return false;
+            }
+            if (kind == SocialPackets.GROUP_CHAT_PARTY && count > MapleParty.MAX_MEMBERS) {
+                return false;
+            }
+            if (kind == SocialPackets.GROUP_CHAT_GUILD && count != 0) {
                 return false;
             }
             long[] recipientIds = new long[count];
             for (int i = 0; i < count; i++) {
                 recipientIds[i] = slea.readInt() & 0xffffffffL;
             }
-            String message = readString(slea, MAX_CHAT_BYTES);
+            // Client EncodeStr @ 0x140778F20 writes u16 length; packet framing bounds message bytes.
+            String message = readString(slea, (int) (slea.available() - 2));
             requireAvailable(slea, 0);
             if (session.isInCashShop() || message.isEmpty() || message.indexOf('\0') >= 0) {
                 return false;
@@ -48,8 +54,7 @@ public final class GroupChatHandler extends AbstractMaplePacketHandler {
                 return true;
             }
             if (kind == SocialPackets.GROUP_CHAT_BUDDY) {
-                sendBuddyChat(session, recipientIds, message);
-                return true;
+                return sendBuddyChat(session, recipientIds, message);
             }
             if (kind == SocialPackets.GROUP_CHAT_GUILD) {
                 // Guild UI is disabled in Classic client (0x140272A40 returns 0).
@@ -59,10 +64,14 @@ public final class GroupChatHandler extends AbstractMaplePacketHandler {
         });
     }
 
-    private static void sendBuddyChat(ClassicGameSession senderSession, long[] recipientIds, String message) throws Exception {
+    private static boolean sendBuddyChat(ClassicGameSession senderSession, long[] recipientIds, String message) throws Exception {
         CharacterStore.Stored sender = senderSession.currentCharacter();
+        List<ClassicBuddyStore.Contact> contacts = ClassicBuddyStore.list(sender.id);
+        if (recipientIds.length > contacts.size()) {
+            return false;
+        }
         Set<Long> acceptedBuddies = new LinkedHashSet<>();
-        for (ClassicBuddyStore.Contact contact : ClassicBuddyStore.list(sender.id)) {
+        for (ClassicBuddyStore.Contact contact : contacts) {
             if (contact.accepted) {
                 acceptedBuddies.add(contact.id);
             }
@@ -83,5 +92,6 @@ public final class GroupChatHandler extends AbstractMaplePacketHandler {
                 }
             }
         }
+        return true;
     }
 }

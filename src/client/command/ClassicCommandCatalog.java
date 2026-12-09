@@ -2,14 +2,12 @@
 package client.command;
 
 import client.MapleClient;
-import constants.GmCommandId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import net.RecvOpcode;
 import net.server.channel.MapleAdminActions;
 import scripting.npc.NPCScriptManager;
 
@@ -23,18 +21,6 @@ public final class ClassicCommandCatalog {
         GM
     }
 
-    public enum Origin {
-        CLIENT_CHAT("Client"),
-        CLIENT_ADMIN("Client 0x0189"),
-        SERVER_CHAT("Server 0x00E9");
-
-        final String label;
-
-        Origin(String label) {
-            this.label = label;
-        }
-    }
-
     @FunctionalInterface
     interface ChatAction {
         void run(MapleClient client, String args) throws Exception;
@@ -43,20 +29,18 @@ public final class ClassicCommandCatalog {
     public static final class Entry {
 
         final Level level;
-        final Origin origin;
         final String syntax;
         final String description;
-        final int subtype;
+        final String usageText;
         final ClassicGmCommands adminHelp;
         final ChatAction action;
 
-        private Entry(Level level, Origin origin, String syntax, String description, int subtype,
+        private Entry(Level level, String syntax, String description, String usageText,
                 ClassicGmCommands adminHelp, ChatAction action) {
             this.level = level;
-            this.origin = origin;
             this.syntax = syntax;
             this.description = description;
-            this.subtype = subtype;
+            this.usageText = usageText;
             this.adminHelp = adminHelp;
             this.action = action;
         }
@@ -65,10 +49,7 @@ public final class ClassicCommandCatalog {
             if (adminHelp != null) {
                 return adminHelp.usage();
             }
-            String protocol = subtype < 0
-                    ? "Server chat command."
-                    : String.format(Locale.ROOT, "Native C2S 0x%04X, command ID 0x%X.", RecvOpcode.ADMIN_COMMAND.getValue(), subtype);
-            return "#b" + syntax + "#k\r\n" + description + "\r\n" + protocol;
+            return usageText;
         }
     }
 
@@ -76,16 +57,17 @@ public final class ClassicCommandCatalog {
     private static final Map<String, Entry> BY_NAME = new LinkedHashMap<>();
 
     static {
-        // Player slash commands handled by Localhost_v2.0.0.exe (Tier 6 / ChatParser) before 0x00E9.
-        registerPlayer("/p <message>", "Party chat via GROUP_CHAT (0x017B -> 0x01B7)", "p", "party");
-        registerPlayer("/b|/f|/gr <message>", "Buddy/group chat via GROUP_CHAT (0x017B -> 0x01B7)", "b", "buddy", "f", "friend", "gr", "group");
-        registerPlayer("/partyexpel <character>", "Expel party member as leader via PARTY_OPERATION (0x0184)", "partyexpel");
-        registerPlayer("/w <character> <message>", "Send private whisper via BUDDY_LOCATION_REQUEST (0x017D mode 0x06)", "w");
-        registerPlayer("/find <character>", "Locate character map/channel via BUDDY_LOCATION_REQUEST (0x017D mode 0x05)", "find");
-        registerPlayer("/pet <message>", "Local pet speech bubble (requires pet closeness >= 15, no packet)", "pet");
+        // Player slash commands handled by Localhost_v2.0.0.exe (Tier 6 / ChatParser) before GENERAL_CHAT.
+        // Descriptions come verbatim from StringPool (SP[5958], SP[5956], SP[5957], SP[952]); empty when absent.
+        registerPlayer("/p <message>", "/To Party(/p)", "p", "party");
+        registerPlayer("/b|/f|/gr <message>", "/To Buddy(/b) / /To Group(/gr)", "b", "buddy", "f", "friend", "gr", "group");
+        registerPlayer("/partyexpel <character>", "", "partyexpel");
+        registerPlayer("/w <character> <message>", "", "w");
+        registerPlayer("/find <character>", "", "find");
+        registerPlayer("/pet <message>", "Ex) /Pet [what to say]", "pet");
 
-        // Server GM chat commands forwarded over GENERAL_CHAT (0x00E9) for GMs (Tier 0 @ 0x1418D1CE0).
-        registerServerGm("/gmcmd", "Show categorized SPIELER and GM commands (Client + Server)", Commands::runGmCmd, "gmcmd");
+        // Server GM chat commands forwarded over GENERAL_CHAT for GMs (Tier 0 @ 0x1418D1CE0).
+        registerServerGm("/gmcmd", ClassicGmCommands.HELP.summary(), Commands::runGmCmd, "gmcmd");
         registerServerGm(ClassicGmCommands.HELP, Commands::runHelp, "gmcommand", "gmcommands");
         registerServerGm(ClassicGmCommands.ADMIN, Commands::runAdmin, "admin");
         registerServerGm(ClassicGmCommands.GM_OFF, Commands::runGmOff, "gmoff");
@@ -96,39 +78,43 @@ public final class ClassicCommandCatalog {
         registerServerGm(ClassicGmCommands.KILL_MOB, (c, args) -> ClassicGmTestCommands.run(c, ClassicGmCommands.KILL_MOB, args), "killmob");
         registerServerGm(ClassicGmCommands.KILL_ALL, (c, args) -> ClassicGmTestCommands.run(c, ClassicGmCommands.KILL_ALL, args), "killall");
 
-        // Native client-parsed GM subcommands (C2S ADMIN_COMMAND 0x0189 -> AdminCommandHandler).
-        registerClientAdmin("/apget <amount>", GmCommandId.GRANT_AP, "Grant Ability Points", null, "apget");
-        registerClientAdmin("/masterallskill", GmCommandId.MASTER_ALL_SKILLS, "Learn all visible skills at max rank", null, "masterallskill");
-        registerClientAdmin("/skill <skill ID> <level>", GmCommandId.SET_SKILL, "Set a skill level", null, "skill");
-        registerClientAdmin("/restore", GmCommandId.RESTORE, "Restore current HP and MP to maximum", null, "restore");
-        registerClientAdmin("/killMobAll", GmCommandId.KILL_ALL_MOBS, "Kill all monsters on current map", null, "killmoball");
-        registerClientAdmin("/setmaxhp <value>", GmCommandId.SET_MAX_HP, "Set MaxHP", null, "setmaxhp");
-        registerClientAdmin("/setmaxmp <value>", GmCommandId.SET_MAX_MP, "Set MaxMP", null, "setmaxmp");
-        registerClientAdmin("/forceddc", GmCommandId.FORCE_DISCONNECT, "Force-disconnect with Police popup (0x027D type 10)", null, "forceddc");
-        registerClientAdmin("/block <character> <reason 1-16> <hours 1-24>", GmCommandId.BLOCK_CHARACTER, "Temporarily block an account and kick target", null, "block");
-        registerClientAdmin(ClassicGmCommands.SEND, "send");
-        registerClientAdmin(ClassicGmCommands.CHASE, "chase");
-        registerClientAdmin(ClassicGmCommands.JOB, "job");
-        registerClientAdmin(ClassicGmCommands.LEVEL, "levelset");
-        registerClientAdmin(ClassicGmCommands.EXP, "exp");
-        registerClientAdmin(ClassicGmCommands.STR, "str");
-        registerClientAdmin(ClassicGmCommands.DEX, "dex");
-        registerClientAdmin(ClassicGmCommands.INT, "int");
-        registerClientAdmin(ClassicGmCommands.LUK, "luk");
-        registerClientAdmin(ClassicGmCommands.HP, "hpset");
-        registerClientAdmin(ClassicGmCommands.MP, "mpset");
-        registerClientAdmin(ClassicGmCommands.HAIR, "hair");
-        registerClientAdmin(ClassicGmCommands.FACE, "face");
-        registerClientAdmin(ClassicGmCommands.SKIN, "skin");
-        registerClientAdmin(ClassicGmCommands.CREATE, "create");
-        registerClientAdmin(ClassicGmCommands.COOLDOWN, "nocooltime");
+        // Native client-parsed GM subcommands (ADMIN_COMMAND -> AdminCommandHandler).
+        // Descriptions use DevTable desc texts (0x142028DB0) or existing ClassicGmCommands summaries; empty when absent.
+        registerClientAdmin("/apget <amount>", "", "", "apget");
+        registerClientAdmin("/masterallskill", "", "", "masterallskill");
+        registerClientAdmin("/skill <skill ID> <level>", "", "", "skill");
+        registerClientAdmin("/restore", "", "", "restore");
+        registerClientAdmin("/killMobAll", "Kill all mobs", "", "killmoball");
+        registerClientAdmin("/setmaxhp <value>", "Set max HP", "", "setmaxhp");
+        registerClientAdmin("/setmaxmp <value>", "Set max MP", "", "setmaxmp");
+        registerClientAdmin("/forceddc", "Force disconnect, e.g., due to hacking suspicion", "", "forceddc");
+        // Client usage literal @ 0x14346A978 (0x142060C90) and DevTable literal @ 0x1420431a4.
+        registerClientAdmin("/block <character> <reason 1-16> <hours 1-24>",
+                "Ban login; kicks only if online in this world",
+                "Usage: /block <character name> <reason 1-16> <hours 1-24>", "block");
+        registerClientAdmin(ClassicGmCommands.SEND, "Move a user on this channel to the field", "send");
+        registerClientAdmin(ClassicGmCommands.CHASE, "Move to the specified user (changes channel and field if needed)", "chase");
+        registerClientAdmin(ClassicGmCommands.JOB, ClassicGmCommands.JOB.summary(), "job");
+        registerClientAdmin(ClassicGmCommands.LEVEL, ClassicGmCommands.LEVEL.summary(), "levelset");
+        registerClientAdmin(ClassicGmCommands.EXP, ClassicGmCommands.EXP.summary(), "exp");
+        registerClientAdmin(ClassicGmCommands.STR, ClassicGmCommands.STR.summary(), "str");
+        registerClientAdmin(ClassicGmCommands.DEX, ClassicGmCommands.DEX.summary(), "dex");
+        registerClientAdmin(ClassicGmCommands.INT, ClassicGmCommands.INT.summary(), "int");
+        registerClientAdmin(ClassicGmCommands.LUK, ClassicGmCommands.LUK.summary(), "luk");
+        registerClientAdmin(ClassicGmCommands.HP, ClassicGmCommands.HP.summary(), "hpset");
+        registerClientAdmin(ClassicGmCommands.MP, ClassicGmCommands.MP.summary(), "mpset");
+        registerClientAdmin(ClassicGmCommands.HAIR, "Change hair", "hair");
+        registerClientAdmin(ClassicGmCommands.FACE, "Change face", "face");
+        registerClientAdmin(ClassicGmCommands.SKIN, "Change skin", "skin");
+        registerClientAdmin(ClassicGmCommands.CREATE, ClassicGmCommands.CREATE.summary(), "create");
+        registerClientAdmin(ClassicGmCommands.COOLDOWN, ClassicGmCommands.COOLDOWN.summary(), "nocooltime");
     }
 
     private ClassicCommandCatalog() {
     }
 
     private static void registerPlayer(String syntax, String description, String... names) {
-        add(new Entry(Level.PLAYER, Origin.CLIENT_CHAT, syntax, description, -1, null, null), names);
+        add(new Entry(Level.PLAYER, syntax, description, "", null, null), names);
     }
 
     private static void registerServerGm(ClassicGmCommands help, ChatAction action, String... names) {
@@ -141,15 +127,16 @@ public final class ClassicCommandCatalog {
 
     private static void registerServerGm(String syntax, String description, ChatAction action,
             ClassicGmCommands help, String... names) {
-        add(new Entry(Level.GM, Origin.SERVER_CHAT, syntax, description, -1, help, action), names);
+        add(new Entry(Level.GM, syntax, description, "", help, action), names);
     }
 
-    private static void registerClientAdmin(ClassicGmCommands help, String... names) {
-        add(new Entry(Level.GM, Origin.CLIENT_ADMIN, help.syntax(), help.summary(), help.subtype(), help, null), names);
+    private static void registerClientAdmin(ClassicGmCommands help, String description, String... names) {
+        add(new Entry(Level.GM, help.syntax(), description, "", help, null), names);
     }
 
-    private static void registerClientAdmin(String syntax, int subtype, String description, ClassicGmCommands help, String... names) {
-        add(new Entry(Level.GM, Origin.CLIENT_ADMIN, syntax, description, subtype, help, null), names);
+    private static void registerClientAdmin(String syntax, String description,
+            String usageText, String... names) {
+        add(new Entry(Level.GM, syntax, description, usageText, null, null), names);
     }
 
     private static void add(Entry entry, String... names) {
@@ -185,25 +172,34 @@ public final class ClassicCommandCatalog {
             return true;
         }
         if (slash && args.isEmpty()) {
-            NPCScriptManager.speak(c, MapleAdminActions.NPC, entry.usage());
+            String usage = entry.usage();
+            if (!usage.isEmpty()) {
+                NPCScriptManager.speak(c, MapleAdminActions.NPC, usage);
+            }
         }
         return true;
     }
 
-    /** Formats registered SPIELER and GM commands for /gmcmd. */
+    /** Formats registered PLAYER and GM commands for /gmcmd. */
     static String categorizedSummary() {
-        StringBuilder out = new StringBuilder("#eCommand Overview (Client + Server)#n\r\n");
-        appendSection(out, "[SPIELER]", Level.PLAYER);
-        appendSection(out, "[GM]", Level.GM);
+        StringBuilder out = new StringBuilder();
+        appendSection(out, "PLAYER", Level.PLAYER);
+        appendSection(out, "GM", Level.GM);
         return out.toString();
     }
 
     private static void appendSection(StringBuilder out, String heading, Level level) {
-        out.append("\r\n#e").append(heading).append("#n\r\n");
+        if (out.length() > 0) {
+            out.append("\r\n");
+        }
+        out.append("#e").append(heading).append("#n\r\n");
         for (Entry entry : ALL_ENTRIES) {
             if (entry.level == level) {
-                out.append("#b").append(entry.syntax).append("#k - ").append(entry.origin.label)
-                   .append(": ").append(entry.description).append("\r\n");
+                out.append("#b").append(entry.syntax).append("#k");
+                if (!entry.description.isEmpty()) {
+                    out.append(" - ").append(entry.description);
+                }
+                out.append("\r\n");
             }
         }
     }

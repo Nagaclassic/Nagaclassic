@@ -136,7 +136,6 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                     requireAvailable(slea, 0);
                     Skill skill = SkillFactory.getSkill(skillId);
                     if (skill == null) {
-                        NPCScriptManager.speak(c, MapleAdminActions.NPC, "Unknown skill ID: " + skillId + ".");
                         return;
                     }
                     int level = Math.max(0, Math.min(skill.getMaxLevel(), requested));
@@ -197,16 +196,10 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
     /** /block (0x0189 sub=440 @ 0x142060C90): stores temporary block in accounts and kicks online target. */
     private static void blockCharacter(MapleClient gm, String targetName, int reason, int hours) throws Exception {
         if (reason < 1 || reason > 16 || hours < 1 || hours > 24) {
-            NPCScriptManager.speak(gm, MapleAdminActions.NPC, "Usage: /block <character name> <reason 1-16> <hours 1-24>");
             return;
         }
         CharacterStore.Stored target = targetName.matches("[A-Za-z0-9]{3,12}") ? CharacterStore.findByName(targetName) : null;
-        if (target == null) {
-            NPCScriptManager.speak(gm, MapleAdminActions.NPC, "Character not found: " + targetName + ".");
-            return;
-        }
-        if (target.accountId == gm.getPlayer().getAccountID()) {
-            NPCScriptManager.speak(gm, MapleAdminActions.NPC, "You cannot block your own account.");
+        if (target == null || target.accountId == gm.getPlayer().getAccountID()) {
             return;
         }
         long untilMillis = System.currentTimeMillis() + hours * 3_600_000L;
@@ -218,7 +211,6 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                 online.getClient().disconnect();
             }
         }
-        NPCScriptManager.speak(gm, MapleAdminActions.NPC, "Blocked " + target.name + " for " + hours + " hour(s) (reason " + reason + ").");
     }
 
     private static void createItem(SeekableLittleEndianAccessor slea, MapleClient c) throws Exception {
