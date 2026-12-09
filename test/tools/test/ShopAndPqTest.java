@@ -124,7 +124,6 @@ public final class ShopAndPqTest {
         checkEquals(0x0479, SendOpcode.REACTOR_CHANGE_STATE.getValue(), "REACTOR_CHANGE_STATE opcode");
         checkEquals(0x017B, RecvOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT recv opcode");
         checkEquals(0x01B7, SendOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT send opcode");
-        checkEquals(0x027D, SendOpcode.POLICE_BLOCK.getValue(), "POLICE_BLOCK send opcode");
         checkEquals(0x0485, SendOpcode.REACTOR_ENTER_FIELD.getValue(), "REACTOR_ENTER_FIELD opcode");
         checkEquals(0x0486, SendOpcode.REACTOR_LEAVE_FIELD.getValue(), "REACTOR_LEAVE_FIELD opcode");
     }
@@ -1819,7 +1818,7 @@ public final class ShopAndPqTest {
                         .opcode(RecvOpcode.ADMIN_COMMAND).u32(335L).u8(1).bytes()), gmClient);
                 check(gmClient.isPacketHandled() && gmOut.isEmpty(), "335 (/setimmune) ignored without reply or disconnect");
 
-                // /forceddc (0x0163) sends POLICE_BLOCK(10) and closes client
+                // /forceddc (0x0163) closes client without un-evidenced 0x027D popup
                 boolean[] forcedClosed = { false };
                 client.MapleClient dcClient = new client.MapleClient((b, r) -> gmOut.add(b), m -> { }, 0, 0, 0);
                 dcClient.setDisconnector(() -> forcedClosed[0] = true);
@@ -1829,9 +1828,7 @@ public final class ShopAndPqTest {
                 gmOut.clear();
                 adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
                         .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.FORCE_DISCONNECT).bytes()), dcClient);
-                check(forcedClosed[0] && !gmOut.isEmpty()
-                        && Arrays.equals(gmOut.get(gmOut.size() - 1), tools.packets.NpcPackets.policeBlock(tools.packets.NpcPackets.POLICE_SUSPICIOUS_ACTIVITY)),
-                        "/forceddc sends 0x027D type 10 (SP[6144]) and closes session");
+                check(forcedClosed[0] && gmOut.isEmpty(), "/forceddc closes session without un-evidenced 0x027D popup");
 
                 // /skill unknown ID ignores silently without invented dialogue
                 gmOut.clear();
@@ -1860,36 +1857,35 @@ public final class ShopAndPqTest {
                     gmOut.clear();
                     adminHandler.handlePacket(Reflect.slea(new tools.data.output.PacketWriter()
                             .opcode(RecvOpcode.ADMIN_COMMAND).u32(constants.GmCommandId.BLOCK_CHARACTER).text("Target").u32(2L).u32(3L).bytes()), gmClient);
-                    check(targetKicked[0] && gmOut.isEmpty() && jdbc.log.stream().anyMatch(l -> l.contains("UPDATE accounts SET tempban=?,banreason=?,banmessage=?,greason=? WHERE id=?")),
-                            "/block 2 3h updates accounts.tempban and kicks online target without invented confirmation");
+                    check(targetKicked[0] && gmOut.isEmpty() && jdbc.log.stream().anyMatch(l -> l.contains("UPDATE accounts SET tempban=?,banreason=?,banmessage='',greason=? WHERE id=?")),
+                            "/block 2 3h updates accounts.tempban with empty banmessage and kicks online target");
                 } finally {
                     storage.removePlayer(targetChr);
                 }
 
-                // Autoban sends 0x027D type 0 (SP[6143] Police GMMapleStory) before closing
+                // Autoban closes connection cleanly without un-evidenced 0x027D popup
                 boolean[] autoClosed = { false };
                 List<byte[]> autoOut = new ArrayList<>();
                 client.MapleClient autoClient = new client.MapleClient((b, r) -> autoOut.add(b), m -> { }, 0, 0, 0);
                 autoClient.setDisconnector(() -> autoClosed[0] = true);
                 client.MapleCharacter autoChr = new client.MapleCharacter(autoClient, targetStored);
                 autoChr.autoban("test", 1);
-                check(autoClosed[0] && autoOut.size() == 1
-                        && Arrays.equals(autoOut.get(0), tools.packets.NpcPackets.policeBlock(tools.packets.NpcPackets.POLICE_BLOCK_HACK)),
-                        "Autoban sends 0x027D type 0 (SP[6143]) before disconnect");
+                check(autoClosed[0] && autoOut.isEmpty(), "Autoban disconnects without 0x027D popup");
             });
 
-            // AccountStore + LoginPasswordHandler tempban enforcement (active blocks login; expired clears tempban)
+            // AccountStore + LoginPasswordHandler tempban enforcement (active blocks login with empty publicMessage for client SP[5817]; expired clears tempban)
             byte[] salt = new byte[16];
             String pwHash = client.AccountStore.hash("SecretPass12!".toCharArray(), salt);
             java.sql.Timestamp future = new java.sql.Timestamp(System.currentTimeMillis() + 7_200_000L);
             java.sql.Timestamp past = new java.sql.Timestamp(System.currentTimeMillis() - 60_000L);
             FakeJdbc activeBanJdbc = new FakeJdbc()
-                    .rows("SELECT id,name,password,banned", new Object[] { 11L, "targetacc", pwHash, false, 2, "Blocked for 2 hour(s) (Reason #2).", future });
+                    .rows("SELECT id,name,password,banned", new Object[] { 11L, "targetacc", pwHash, false, 2, "", future });
             withFakeDatabase(activeBanJdbc::connection, () -> {
                 client.AccountStore.LoginResult res = client.AccountStore.authenticate("targetacc", "SecretPass12!".toCharArray());
                 checkEquals(tools.packets.LoginPackets.BANNED, res.status, "Active tempban returns LOGIN_STATUS BANNED (2)");
-                check(res.ban != null && !res.ban.permanent && res.ban.reasonCode == 2 && res.ban.untilMillis == future.getTime(),
-                        "Tempban BanInfo exposes non-permanent expiry and reasonCode 2");
+                check(res.ban != null && !res.ban.permanent && res.ban.reasonCode == 2 && res.ban.untilMillis == future.getTime()
+                        && res.ban.publicMessage.isEmpty(),
+                        "Tempban BanInfo exposes non-permanent expiry, reasonCode 2 and empty publicMessage for SP[5817]");
             });
             FakeJdbc expiredBanJdbc = new FakeJdbc()
                     .rows("SELECT id,name,password,banned", new Object[] { 11L, "targetacc", pwHash, false, 2, "Old block", past })

@@ -157,7 +157,6 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                 return;
             case GmCommandId.FORCE_DISCONNECT:
                 requireAvailable(slea, 0);
-                c.announce(NpcPackets.policeBlock(NpcPackets.POLICE_SUSPICIOUS_ACTIVITY), "local_police_disconnect");
                 c.disconnect();
                 return;
             case GmCommandId.BLOCK_CHARACTER:
@@ -204,8 +203,7 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
         }
         long untilMillis = System.currentTimeMillis() + hours * 3_600_000L;
         String evidence = "Blocked by GM " + gm.getPlayer().getName() + " (reason=" + reason + ", hours=" + hours + ")";
-        String message = "Blocked for " + hours + " hour(s) (Reason #" + reason + ").";
-        AccountStore.tempBan(target.accountId, evidence, message, reason, untilMillis);
+        AccountStore.tempBan(target.accountId, evidence, reason, untilMillis);
         for (MapleCharacter online : World.getInstance(0).getPlayerStorage().getAllCharacters()) {
             if (online.getAccountID() == target.accountId) {
                 online.getClient().disconnect();

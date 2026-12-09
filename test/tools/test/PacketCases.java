@@ -211,8 +211,6 @@ final class PacketCases {
         c.put("world.citizenshipRenounce", () -> bytes(NPC, "citizenshipRenounce", t(I, I, I, L), 229, 1, 3, 42L));
         c.put("world.citizenshipGradeUpdate", () -> bytes(NPC, "citizenshipGradeUpdate", t(I, I, I, L), 229, 1, 10, 42L));
         c.put("world.citizenshipContractResult.ok", () -> bytes(NPC, "citizenshipContractResult", t(I, Z), 229, true));
-        c.put("world.policeBlock.hack", () -> bytes(NPC, "policeBlock", t(I), 0));
-        c.put("world.policeBlock.suspicious", () -> bytes(NPC, "policeBlock", t(I), 10));
         c.put("shop.confirmError", () -> bytes("tools.packets.ShopPackets", "confirm", t(I), 0x08));
         c.put("shop.citizenshipRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipRequired", t(I), 1));
         c.put("shop.citizenshipGradeRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipGradeRequired", t(I, I), 2, 5));

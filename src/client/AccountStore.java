@@ -86,10 +86,10 @@ public final class AccountStore {
             return new BanInfo(code, message, true, 0L);
         }
 
-        /** Active temporary block (accounts.tempban > now). */
+        /** Active temporary block (accounts.tempban > now): keeps empty banmessage so client selects SP[5817]/SP[5818]. */
         static BanInfo temporary(int greason, String banmessage, long untilMillis) {
             int code = greason >= 1 && greason <= 127 ? greason : 1;
-            String message = banmessage == null || banmessage.trim().isEmpty() ? DEFAULT_BAN_MESSAGE : banmessage;
+            String message = banmessage == null ? "" : banmessage;
             return new BanInfo(code, message, false, untilMillis);
         }
     }
@@ -183,27 +183,23 @@ public final class AccountStore {
         }
     }
 
-    /** Temporary account block (/block @ 0x142060C90): stores tempban expiry, greason (1..16), evidence and message. */
-    public static void tempBan(long accountId, String reason, String message, int greason, long untilMillis) throws SQLException {
+    /** Temporary account block (/block @ 0x142060C90): stores tempban expiry, greason (1..16) and empty banmessage so client chooses SP[5817]. */
+    public static void tempBan(long accountId, String reason, int greason, long untilMillis) throws SQLException {
         try (Connection c = DatabaseConnection.getConnection()) {
-            tempBan(c, accountId, reason, message, greason, untilMillis);
+            tempBan(c, accountId, reason, greason, untilMillis);
         }
     }
 
-    static void tempBan(Connection c, long accountId, String reason, String message, int greason, long untilMillis) throws SQLException {
+    static void tempBan(Connection c, long accountId, String reason, int greason, long untilMillis) throws SQLException {
         if (greason < 1 || greason > 127) throw new SQLException("greason must be a client ban reason 1..127");
-        if (message == null || message.trim().isEmpty() || message.length() > MAX_BAN_MESSAGE) {
-            throw new SQLException("Ban message must have 1.." + MAX_BAN_MESSAGE + " characters");
-        }
         if (untilMillis <= System.currentTimeMillis()) {
             throw new SQLException("Temporary block expiry must be in the future");
         }
-        try (PreparedStatement s = c.prepareStatement("UPDATE accounts SET tempban=?,banreason=?,banmessage=?,greason=? WHERE id=?")) {
+        try (PreparedStatement s = c.prepareStatement("UPDATE accounts SET tempban=?,banreason=?,banmessage='',greason=? WHERE id=?")) {
             s.setTimestamp(1, new Timestamp(untilMillis));
             s.setString(2, reason);
-            s.setString(3, message);
-            s.setInt(4, greason);
-            s.setLong(5, accountId);
+            s.setInt(3, greason);
+            s.setLong(4, accountId);
             if (s.executeUpdate() != 1) throw new SQLException("Account " + accountId + " to block not found");
         }
     }
