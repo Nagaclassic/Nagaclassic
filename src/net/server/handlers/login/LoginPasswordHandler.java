@@ -11,8 +11,8 @@ import tools.data.input.SeekableLittleEndianAccessor;
 import tools.packets.LoginPackets;
 
 /**
- * LOGIN_PASSWORD: authenticates the account and sends the world list. A banned account with the right password
- * gets the ban dialog (LoginPackets.getBan; only permanent bans exist) and stays logged out.
+ * LOGIN_PASSWORD: authenticates the account and sends the world list. A banned or temp-blocked account with the right
+ * password gets the ban dialog (LoginPackets.getPermBan / getTempBan) and stays logged out.
  */
 public final class LoginPasswordHandler extends AbstractMaplePacketHandler {
 

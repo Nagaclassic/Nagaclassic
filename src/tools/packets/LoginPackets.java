@@ -114,7 +114,10 @@ public final class LoginPackets {
         return getBan(reason, PERMANENT_BAN_FILETIME, publicReason);
     }
 
-    /** MoopleDEV getTempBan: the ban dialog with the end of a temporary ban (epoch ms). */
+    /**
+     * MoopleDEV getTempBan: status 2, greason (0x141B3C207), FILETIME (0x141B3C21E; year < 2079 @ 0x141B3C293 shows
+     * SP[1998] UTC expiry) and message (empty -> client SP[5817]/SP[5818] @ 0x141B3C5B7).
+     */
     public static byte[] getTempBan(long timestampTill, int reason, String publicReason) {
         return getBan(reason, toFileTime(java.time.Instant.ofEpochMilli(timestampTill)), publicReason);
     }

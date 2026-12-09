@@ -1886,6 +1886,15 @@ public final class ShopAndPqTest {
                 check(res.ban != null && !res.ban.permanent && res.ban.reasonCode == 2 && res.ban.untilMillis == future.getTime()
                         && res.ban.publicMessage.isEmpty(),
                         "Tempban BanInfo exposes non-permanent expiry, reasonCode 2 and empty publicMessage for SP[5817]");
+                List<byte[]> loginOut = new ArrayList<>();
+                client.MapleClient loginClient = new client.MapleClient((b, r) -> loginOut.add(b), m -> { }, 0, 0, 0);
+                loginClient.setStartupComplete(true);
+                byte[] loginPayload = new tools.data.output.PacketWriter()
+                        .opcode(RecvOpcode.LOGIN_PASSWORD).u8(0).text("SecretPass12!").text("targetacc").raw(new byte[26]).bytes();
+                new net.server.handlers.login.LoginPasswordHandler().handlePacket(Reflect.slea(loginPayload), loginClient);
+                check(!loginClient.isLoggedIn() && loginOut.size() == 1
+                        && Arrays.equals(loginOut.get(0), tools.packets.LoginPackets.getTempBan(future.getTime(), 2, "")),
+                        "LoginPasswordHandler sends getTempBan with empty message and keeps account logged out");
             });
             FakeJdbc expiredBanJdbc = new FakeJdbc()
                     .rows("SELECT id,name,password,banned", new Object[] { 11L, "targetacc", pwHash, false, 2, "Old block", past })
