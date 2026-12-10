@@ -1,7 +1,7 @@
 // Credits: NagasakiGG
 package net.server.channel.handlers;
 
-import client.GameRuntimeStore;
+import client.StatStore;
 import client.MapleCharacter;
 import client.MapleClient;
 import client.Skill;
@@ -77,7 +77,7 @@ public final class SpecialMoveHandler extends AbstractMaplePacketHandler {
                 if (AutobanFactory.isForbiddenGmSkill(chr, use.skillId) && AutobanFactory.GM_SKILL.isEnabled()) {
                     boolean reject = AutobanFactory.GM_SKILL.rejects(chr);
                     evidence = AutobanManager.Evidence.of(AutobanFactory.GM_SKILL, chr, "skill=" + use.skillId + " level=" + use.level,
-                            "gm=false packet=SPECIAL_MOVE", "book=" + AutobanFactory.GM_SKILL_BOOK + " requires gm", reject);
+                            "gm=false packet=SPECIAL_MOVE", "book=" + constants.ClassicJobs.GAME_MASTER + " requires gm", reject);
                     if (reject) refuse(s, use, "GM skill");
                 }
                 if (evidence == null || evidence.action.equals("allowed")) {
@@ -132,13 +132,13 @@ public final class SpecialMoveHandler extends AbstractMaplePacketHandler {
         } else if (skill.getMechanic() == Skill.Mechanic.HEAL) {
             effect.applyHeal(chr);
             // The attack of the same cast paid, so nothing has released the client's request latch yet.
-            if (paid) s.getSend().packet(StatPackets.recovery(GameRuntimeStore.read(chr.getId()), true), "local_skill_heal");
+            if (paid) s.getSend().packet(StatPackets.recovery(StatStore.read(chr.getId()), true), "local_skill_heal");
         }
         // MOVEMENT: the client moves the caster itself; the new position arrives with MOVE_PLAYER.
     }
 
     private static void refuse(ClassicGameSession s, SkillUse use, String reason) throws Exception {
         LOG.info("SPECIAL_MOVE refused: skill=" + use.skillId + " level=" + use.level + " (" + reason + ")");
-        s.getSend().packet(StatPackets.recovery(GameRuntimeStore.read(s.currentCharacter().id), true), "local_skill_rejected");
+        s.getSend().packet(StatPackets.recovery(StatStore.read(s.currentCharacter().id), true), "local_skill_rejected");
     }
 }

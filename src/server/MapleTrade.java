@@ -31,9 +31,6 @@ public final class MapleTrade {
 
     private static final int MAX_USERS = 2;
 
-    /** InviteResult code the client itself sends when it cannot answer (1C35760 -> 1C34E00 with 11). */
-    public static final int INVITE_BUSY = 11;
-
     private final int serial = SERIALS.getAndIncrement();
     private final ClassicGameSession[] users = new ClassicGameSession[MAX_USERS];
     private long invited;

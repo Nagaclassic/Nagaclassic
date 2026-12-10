@@ -1,8 +1,10 @@
 // Credits: NagasakiGG
 package server;
 
+import constants.ItemConstants;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.MesoStore;
+import client.SkillStore;
 import client.inventory.ClassicEquipment;
 import client.inventory.InventoryStore;
 import client.inventory.ItemStore;
@@ -56,7 +58,7 @@ public final class Crafting {
     /** The checks a craft start needs (level, ingredients, catalyst, meso), without writing anything. */
     public static void check(Connection connection, CharacterStore.Stored character, CraftingFactory.Recipe recipe, boolean additive)
             throws SQLException, Refused {
-        int value = GameRuntimeStore.skillValue(connection, character.id, recipe.skillId);
+        int value = SkillStore.skillValue(connection, character.id, recipe.skillId);
         if (CraftingFactory.level(value) < Math.max(1, recipe.reqSkillLevel)) {
             throw new Refused("profession level");
         }
@@ -68,7 +70,7 @@ public final class Crafting {
         if (additive && recipe.additiveItemId > 0 && ItemStore.count(connection, character.id, recipe.additiveItemId) < recipe.additiveCount) {
             throw new Refused("catalyst " + recipe.additiveItemId);
         }
-        if (GameRuntimeStore.meso(connection, character.id) < recipe.meso) {
+        if (MesoStore.meso(connection, character.id) < recipe.meso) {
             throw new Refused("meso");
         }
     }
@@ -102,7 +104,7 @@ public final class Crafting {
             throws SQLException, IOException, Refused {
         List<ItemStore.Change> changes = new ArrayList<>();
         for (CraftingFactory.Ingredient part : recipe.ingredients) {
-            if (part.itemId / 1000000 == 1) {
+            if (ItemConstants.isEquip(part.itemId)) {
                 for (int i = 0; i < part.count; i++) {
                     changes.add(removeEquipment(connection, character.id, part.itemId));
                 }
@@ -123,13 +125,13 @@ public final class Crafting {
         }
         long meso = -1;
         if (recipe.meso > 0) {
-            meso = GameRuntimeStore.gainMeso(connection, character.id, -recipe.meso);
+            meso = MesoStore.gainMeso(connection, character.id, -recipe.meso);
             if (meso < 0) {
                 throw new Refused("meso");
             }
         }
         int equipmentSlot = 0, equipmentItemId = 0;
-        if (recipe.resultItemId / 1000000 == 1) {
+        if (ItemConstants.isEquip(recipe.resultItemId)) {
             int slot = ClassicEquipment.slotFor(recipe.resultItemId);
             ClassicEquipment.encode(slot, recipe.resultItemId);
             equipmentSlot = InventoryStore.firstFreeBag(InventoryStore.equipment(connection, character.id, true));
@@ -145,17 +147,17 @@ public final class Crafting {
                 throw new Refused("inventory full");
             }
         }
-        int before = GameRuntimeStore.skillValue(connection, character.id, recipe.skillId);
+        int before = SkillStore.skillValue(connection, character.id, recipe.skillId);
         int after = CraftingFactory.addExp(before, recipe.exp * expPercent / 100, character.runtime.level);
         if (after != before) {
-            GameRuntimeStore.setSkillValue(connection, character.id, recipe.skillId, after);
+            SkillStore.setSkillValue(connection, character.id, recipe.skillId, after);
         }
         return new Result(changes, equipmentSlot, equipmentItemId, meso, recipe.skillId, after);
     }
 
     /** Stackable count, or the number of bag (not worn) pieces of an equipment item. */
     private static int owned(Connection connection, long characterId, int itemId) throws SQLException {
-        if (itemId / 1000000 != 1) {
+        if (!ItemConstants.isEquip(itemId)) {
             return ItemStore.count(connection, characterId, itemId);
         }
         int count = 0;

@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package client.inventory;
 
+import constants.ItemConstants;
 import client.CashShopStore;
 import client.CharacterStore;
 import java.io.IOException;
@@ -28,7 +29,7 @@ public final class MaplePet {
         }
         long now = System.currentTimeMillis();
         for (CashShopStore.BagItem entry : CashShopStore.bag(owner)) {
-            if (entry.type == CashShopStore.CASH_ITEMS && entry.slot == slot && entry.item.itemId / 10000 == 500 && entry.item.petLifeMs > now) {
+            if (entry.type == CashShopStore.CASH_ITEMS && entry.slot == slot && ItemConstants.isPet(entry.item.itemId) && entry.item.petLifeMs > now) {
                 return new MaplePet(entry.item, server.CashShop.petName(entry.item.itemId));
             }
         }

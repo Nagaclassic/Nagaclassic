@@ -2,7 +2,7 @@
 package net.server.channel.handlers;
 
 import client.CashShopStore;
-import client.GameRuntimeStore;
+import client.ProgressionStore;
 import client.MapleClient;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -37,8 +37,8 @@ public final class UseCashItemHandler extends AbstractMaplePacketHandler {
                 int slot = Short.toUnsignedInt(slea.readShort());
                 int itemId = slea.readInt();
                 switch (itemId) {
-                    case GameRuntimeStore.AP_RESET_SCROLL:
-                    case GameRuntimeStore.SP_RESET_SCROLL:
+                    case ProgressionStore.AP_RESET_SCROLL:
+                    case ProgressionStore.SP_RESET_SCROLL:
                         resetPoints(c, itemId, slot, slea.available() == 0);
                         return true;
                     default:
@@ -77,11 +77,11 @@ public final class UseCashItemHandler extends AbstractMaplePacketHandler {
 
     /** Resets the ability or skill points and consumes the scroll; always answers, also a refused or malformed use. */
     private static void resetPoints(MapleClient c, int itemId, int slot, boolean wellFormed) throws Exception {
-        boolean abilityReset = itemId == GameRuntimeStore.AP_RESET_SCROLL;
-        GameRuntimeStore.PointReset result = null;
+        boolean abilityReset = itemId == ProgressionStore.AP_RESET_SCROLL;
+        ProgressionStore.PointReset result = null;
         if (wellFormed) {
             try {
-                result = GameRuntimeStore.resetPoints(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id, itemId, slot);
+                result = ProgressionStore.resetPoints(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id, itemId, slot);
             } catch (CashShopStore.Rejected | IllegalArgumentException denied) {
                 // A stale slot or an empty allocation still receives the latch release below.
             } catch (Exception failure) {

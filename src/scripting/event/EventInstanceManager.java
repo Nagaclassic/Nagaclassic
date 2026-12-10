@@ -251,7 +251,7 @@ public final class EventInstanceManager {
             return null;
         });
         api.method("warpParty", args -> {
-            long map = AbstractScriptManager.number(args, 0, 0, 999999999);
+            long map = AbstractScriptManager.mapId(args, 0);
             int portal = portal(args, 1);
             for (Member member : snapshot()) {
                 if (member.available()) {
@@ -265,7 +265,7 @@ public final class EventInstanceManager {
             if (member == null || !member.available()) {
                 return false;
             }
-            member.warp(AbstractScriptManager.number(args, 1, 0, 999999999), portal(args, 2));
+            member.warp(AbstractScriptManager.mapId(args, 1), portal(args, 2));
             return true;
         });
         api.method("setTimeout", args -> {
@@ -333,7 +333,7 @@ public final class EventInstanceManager {
             return null;
         });
         api.method("countPlayersInArea", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             if (m == null) return 0;
             return m.countPlayersInArea(
                     (int) AbstractScriptManager.number(args, 1, -32768, 32767),
@@ -342,7 +342,7 @@ public final class EventInstanceManager {
                     (int) AbstractScriptManager.number(args, 4, -32768, 32767));
         });
         api.method("spawnMonster", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             if (m == null) return null;
             long oid = m.spawnTempMonster(
                     (int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE),
@@ -354,7 +354,7 @@ public final class EventInstanceManager {
             return mobApi(mob);
         });
         api.method("findMonster", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             if (m == null) return null;
             MapleMonster mob = m.findMonsterById((int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE));
             if (mob == null) return null;
@@ -376,12 +376,12 @@ public final class EventInstanceManager {
             return isMonsterAlive(mob);
         });
         api.method("clearDrops", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             if (m != null) m.clearDrops();
             return null;
         });
         api.method("dropItem", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             if (m != null) {
                 m.spawnReactorDrop(0,
                         (int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE),
@@ -393,17 +393,17 @@ public final class EventInstanceManager {
             return null;
         });
         api.method("getReactorState", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             return m == null ? -1 : m.getReactorState((int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE));
         });
         api.method("setReactorState", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             return m == null ? 0 : m.setReactorState(
                     (int) AbstractScriptManager.number(args, 1, 1, Integer.MAX_VALUE),
                     (byte) AbstractScriptManager.number(args, 2, 0, 127));
         });
         api.method("resetReactors", args -> {
-            server.maps.MapleMap m = mapAt(AbstractScriptManager.number(args, 0, 0, 999999999));
+            server.maps.MapleMap m = mapAt(AbstractScriptManager.mapId(args, 0));
             if (m != null) m.resetReactors();
             return null;
         });

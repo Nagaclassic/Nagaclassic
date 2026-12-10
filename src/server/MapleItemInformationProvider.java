@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package server;
 
+import constants.ItemConstants;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Locale;
@@ -61,7 +62,7 @@ public final class MapleItemInformationProvider {
 
     /** spec/hp of a consumable in Item.wz/Consume/&lt;group&gt;.img; 0 when the item or value is absent. */
     public int getItemEffectHp(int itemId) throws IOException {
-        String group = String.format(Locale.ROOT, "%04d.img", itemId / 10000);
+        String group = String.format(Locale.ROOT, "%04d.img", ItemConstants.category(itemId));
         MapleData root = MapleDataProviderFactory.getImage("Item.wz", "Consume/" + group);
         MapleData item = MapleDataTool.child(root, String.format(Locale.ROOT, "%08d", itemId));
         MapleData spec = item == null ? null : MapleDataTool.child(item, "spec");
@@ -70,7 +71,7 @@ public final class MapleItemInformationProvider {
 
     /** Valid Consume potion for Pet Auto HP (0x1417E9E20) or Pet Auto MP (0x1417EA120). */
     public boolean isAutoPotion(int itemId, boolean mp) throws IOException {
-        if (itemId / 1000000 != 2) {
+        if (!ItemConstants.isUse(itemId)) {
             return false;
         }
         MapleData item = getItemData(itemId);
@@ -89,7 +90,7 @@ public final class MapleItemInformationProvider {
      */
     public MapleData getItemData(int itemId) throws IOException {
         String directory;
-        switch (itemId / 1000000) {
+        switch (ItemConstants.inventoryTypeId(itemId)) {
             case 2:
                 directory = "Consume";
                 break;
@@ -102,7 +103,7 @@ public final class MapleItemInformationProvider {
             default:
                 return null;
         }
-        String image = directory + "/" + String.format(Locale.ROOT, "%04d.img", itemId / 10000);
+        String image = directory + "/" + String.format(Locale.ROOT, "%04d.img", ItemConstants.category(itemId));
         if (!MapleDataProviderFactory.hasImage("Item.wz", image)) {
             return null;
         }
@@ -135,13 +136,13 @@ public final class MapleItemInformationProvider {
 
     /** Whether the item ID belongs to rechargeable projectiles (throwing stars or bullets). */
     public boolean isRechargeable(int itemId) {
-        int cat = itemId / 10000;
+        int cat = ItemConstants.category(itemId);
         return cat == 207 || cat == 233;
     }
 
     /** WZ sell price (info/price) for equipment or stackable items; 0 when missing. */
     public int getPrice(int itemId) throws IOException {
-        if (itemId / 1000000 == 1) {
+        if (ItemConstants.isEquip(itemId)) {
             Map<String, String> info = getEquipInfoValues(client.inventory.ClassicEquipment.group(itemId), itemId);
             String raw = info == null ? null : info.get("price");
             if (raw == null || raw.trim().isEmpty()) {
@@ -178,7 +179,7 @@ public final class MapleItemInformationProvider {
 
     /** Returns spec/script & spec/npc for a USE item if scripted, else null. */
     public ItemScript getItemScript(int itemId) throws IOException {
-        MapleData item = itemId / 1000000 == 2 ? getItemData(itemId) : null;
+        MapleData item = ItemConstants.isUse(itemId) ? getItemData(itemId) : null;
         MapleData spec = item == null ? null : MapleDataTool.child(item, "spec");
         if (spec == null) {
             return null;
@@ -219,7 +220,7 @@ public final class MapleItemInformationProvider {
 
     /** spec of a USE item, or null when the item has none. */
     public Recovery getRecovery(int itemId) throws IOException {
-        MapleData item = itemId / 1000000 == 2 ? getItemData(itemId) : null;
+        MapleData item = ItemConstants.isUse(itemId) ? getItemData(itemId) : null;
         MapleData spec = item == null ? null : MapleDataTool.child(item, "spec");
         if (spec == null) {
             return null;
@@ -242,7 +243,7 @@ public final class MapleItemInformationProvider {
 
     /** spec/moveTo of a return scroll: a map ID, 999999999 for the nearest town, or 0 when absent. */
     public int getMoveTo(int itemId) throws IOException {
-        MapleData item = itemId / 1000000 == 2 ? getItemData(itemId) : null;
+        MapleData item = ItemConstants.isUse(itemId) ? getItemData(itemId) : null;
         MapleData spec = item == null ? null : MapleDataTool.child(item, "spec");
         return spec == null ? 0 : MapleDataTool.getValueInt(spec, "moveTo", 0);
     }

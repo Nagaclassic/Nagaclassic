@@ -28,7 +28,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 package scripting.npc;
 
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.MesoStore;
 import client.MapleCharacter;
 import java.io.IOException;
 import net.server.channel.ClassicGameSession;
@@ -161,7 +161,7 @@ public final class NPCConversationManager extends AbstractScriptDialogue {
                 dispose();
                 return null;
             }
-            if (GameRuntimeStore.meso(chr.id) < Citizenship.TRANSFER_FEE_MESOS) {
+            if (MesoStore.meso(chr.id) < Citizenship.TRANSFER_FEE_MESOS) {
                 say("You need 100,000 mesos to transfer your citizenship.", false, false);
                 dispose();
                 return null;

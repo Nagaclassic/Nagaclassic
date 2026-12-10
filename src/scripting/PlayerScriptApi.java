@@ -1,9 +1,12 @@
 // Credits: NagasakiGG
 package scripting;
 
+import constants.ItemConstants;
 import client.CashShopStore;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.MesoStore;
+import client.ProgressionStore;
+import client.StatStore;
 import client.MapleCharacter;
 import client.MapleClient;
 import client.inventory.MapleInventoryType;
@@ -54,7 +57,7 @@ public final class PlayerScriptApi {
         api.method("isQuestCompleted", args -> questStatus(args) == 2);
         api.method("getMapId", args -> session.getPlayer().getMapId());
         api.method("getChannel", args -> session.currentChannel() + 1);
-        api.method("getMeso", args -> GameRuntimeStore.meso(session.getPlayer().getId()));
+        api.method("getMeso", args -> MesoStore.meso(session.getPlayer().getId()));
         api.method("gainMeso", this::gainMeso);
         api.method("getAbilityPoints", args -> session.getPlayer().getRemainingAp());
         api.method("getSkillPoints", this::getSkillPoints);
@@ -122,7 +125,7 @@ public final class PlayerScriptApi {
         api.method("getHair", args -> chr.getHair());
         api.method("isGM", args -> chr.isGM());
         api.method("getItemQuantity", args -> chr.getItemQuantity(itemId(args), args.length > 1 && Boolean.TRUE.equals(args[1])));
-        api.method("getMeso", args -> GameRuntimeStore.meso(chr.getId()));
+        api.method("getMeso", args -> MesoStore.meso(chr.getId()));
         api.method("getStorage", args -> storage());
         api.method("changeMap", this::warp);
         api.method("message", args -> {
@@ -172,7 +175,7 @@ public final class PlayerScriptApi {
         int quantity = counted ? (int) AbstractScriptManager.number(args, 1, Short.MIN_VALUE, Short.MAX_VALUE) : 1;
         // show is the last argument of every form that has it.
         boolean show = Boolean.TRUE.equals(args[args.length - 1]);
-        if (id / 1000000 == 5) {
+        if (ItemConstants.isCash(id)) {
             throw new IllegalArgumentException("Scripts cannot give or take cash items: " + id);
         }
         if (quantity == 0) {
@@ -184,12 +187,12 @@ public final class PlayerScriptApi {
                 return false;
             }
         } else {
-            if (id / 1000000 == 1) {
+            if (ItemConstants.isEquip(id)) {
                 quantity = 1;
             }
             if (!MapleInventoryManipulator.addById(c, id, (short) quantity)) {
                 c.getPlayer().dropMessage(StatPackets.CHAT_SYSTEM, "Your inventory is full. Please remove an item from your "
-                        + MapleInventoryType.getByType((byte) (id / 1000000)).name() + " inventory.");
+                        + MapleInventoryType.getByType((byte) ItemConstants.inventoryTypeId(id)).name() + " inventory.");
                 return false;
             }
         }
@@ -243,7 +246,7 @@ public final class PlayerScriptApi {
     }
 
     /**
-     * MoopleDEV changeJobById(job), limited to the character's next job advancement (GameRuntimeStore.advanceJob).
+     * MoopleDEV changeJobById(job), limited to the character's next job advancement (ProgressionStore.advanceJob).
      *
      * @return whether the job changed (MoopleDEV returns nothing)
      */
@@ -251,14 +254,14 @@ public final class PlayerScriptApi {
         MapleCharacter chr = session.getPlayer();
         int job = (int) AbstractScriptManager.number(args, 0, 1, 65535);
         synchronized (session) {
-            GameRuntimeStore.Snapshot state = GameRuntimeStore.advanceJob(chr.getAccountID(), chr.getId(), job);
+            StatStore.Snapshot state = ProgressionStore.advanceJob(chr.getAccountID(), chr.getId(), job);
             if (state == null) {
                 return false;
             }
             chr.reloadRecord();
-            chr.announce(StatPackets.runtimeStats(state, GameRuntimeStore.Column.JOB), "local_runtime_stats");
-            chr.announce(StatPackets.runtimeStats(state, GameRuntimeStore.Column.HP), "local_runtime_vitals");
-            chr.announce(StatPackets.runtimeStats(state, GameRuntimeStore.Column.MP), "local_runtime_vitals");
+            chr.announce(StatPackets.runtimeStats(state, StatStore.Column.JOB), "local_runtime_stats");
+            chr.announce(StatPackets.runtimeStats(state, StatStore.Column.HP), "local_runtime_vitals");
+            chr.announce(StatPackets.runtimeStats(state, StatStore.Column.MP), "local_runtime_vitals");
             return true;
         }
     }
@@ -269,7 +272,7 @@ public final class PlayerScriptApi {
     }
 
     private Object warp(Object[] args) throws Exception {
-        long map = AbstractScriptManager.number(args, 0, 0, 999999999);
+        long map = AbstractScriptManager.mapId(args, 0);
         int portal = 0;
         if (args.length > 1) {
             portal = (int) AbstractScriptManager.number(args, 1, 0, 255);

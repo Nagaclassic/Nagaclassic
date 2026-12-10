@@ -26,7 +26,7 @@ public final class ClassicCharacterRecord {
         return extendedSp(PacketIO.u16(record, 43)) ? 108 + 5 * (record[71] & 255) : 109;
     }
 
-    public static void writeSkillPoints(PacketWriter writer, GameRuntimeStore.Snapshot state) {
+    public static void writeSkillPoints(PacketWriter writer, StatStore.Snapshot state) {
         if (!extendedSp(state.job)) {
             writer.u16(0);
             return;
@@ -41,7 +41,7 @@ public final class ClassicCharacterRecord {
         }
     }
 
-    private static byte[] runtime(byte[] original, GameRuntimeStore.Snapshot state, long map, int portal) {
+    private static byte[] runtime(byte[] original, StatStore.Snapshot state, long map, int portal) {
         ByteBuffer b = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(39, state.level).putShort(43, (short) state.job);
         b.putShort(45, (short) state.strength).putShort(47, (short) state.dexterity)
@@ -58,7 +58,7 @@ public final class ClassicCharacterRecord {
         return record;
     }
 
-    public static byte[] encode(long id, long account, String name, int gender, int skin, int face, int hair, Map<Integer, Integer> equipment, Map<Integer, Integer> cashEquipment, GameRuntimeStore.Snapshot state, long map, int portal) {
+    public static byte[] encode(long id, long account, String name, int gender, int skin, int face, int hair, Map<Integer, Integer> equipment, Map<Integer, Integer> cashEquipment, StatStore.Snapshot state, long map, int portal) {
         if (state == null || state.characterId != id) {
             throw new IllegalArgumentException("Persisted character state is required");
         }

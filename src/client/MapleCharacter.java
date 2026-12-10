@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 package client;
 
+import constants.ClassicJobs;
 import client.inventory.ClassicEquipment;
 import client.inventory.InventoryStore;
 import client.inventory.Item;
@@ -134,7 +135,7 @@ public class MapleCharacter implements MapleMapObject {
     }
 
     private static boolean sameState(CharacterStore.Stored a, CharacterStore.Stored b) {
-        GameRuntimeStore.Snapshot x = a.runtime, y = b.runtime;
+        StatStore.Snapshot x = a.runtime, y = b.runtime;
         return a.id == b.id && a.accountId == b.accountId && a.name.equals(b.name) && a.map == b.map && a.portal == b.portal
                 && a.gender == b.gender && a.skin == b.skin && a.face == b.face && a.hair == b.hair && a.gameMaster == b.gameMaster
                 && a.equipment.equals(b.equipment) && a.cashEquipment.equals(b.cashEquipment)
@@ -166,7 +167,7 @@ public class MapleCharacter implements MapleMapObject {
      */
     public boolean gainMeso(long gain, boolean exclusive) throws Exception {
         Long total = tools.DatabaseConnection.inOptionalTransaction(c -> {
-            long updated = GameRuntimeStore.gainMeso(c, record.id, gain);
+            long updated = MesoStore.gainMeso(c, record.id, gain);
             return updated < 0 ? null : updated;
         });
         if (total == null) {
@@ -185,9 +186,9 @@ public class MapleCharacter implements MapleMapObject {
             return;
         }
         int prevLevel = record.level;
-        GameRuntimeStore.Snapshot after = tools.DatabaseConnection.inOptionalTransaction(c -> {
-            GameRuntimeStore.addExperience(c, record.id, amount);
-            return GameRuntimeStore.read(c, record.id);
+        StatStore.Snapshot after = tools.DatabaseConnection.inOptionalTransaction(c -> {
+            ProgressionStore.addExperience(c, record.id, amount);
+            return StatStore.read(c, record.id);
         });
         if (after != null) {
             reloadRecord();
@@ -197,16 +198,16 @@ public class MapleCharacter implements MapleMapObject {
     }
 
     /** Sets one stat to a value (MoopleDEV setLevel, setStr, ... + updateSingleStat): commits, then tells the client. */
-    public void updateStat(GameRuntimeStore.Column column, long value) throws Exception {
+    public void updateStat(StatStore.Column column, long value) throws Exception {
         net.server.channel.ClassicGameSession session = client.getGameSession();
         synchronized (session) {
-            GameRuntimeStore.Snapshot state = GameRuntimeStore.mutate(record.accountId, record.id, column, value);
+            StatStore.Snapshot state = StatStore.mutate(record.accountId, record.id, column, value);
             reloadRecord();
             if (!session.isInCashShop()) {
                 announce(tools.packets.StatPackets.runtimeStats(state, column), "local_runtime_stats");
-                if (column == GameRuntimeStore.Column.JOB) {
-                    announce(tools.packets.StatPackets.runtimeStats(state, GameRuntimeStore.Column.HP), "local_runtime_vitals");
-                    announce(tools.packets.StatPackets.runtimeStats(state, GameRuntimeStore.Column.MP), "local_runtime_vitals");
+                if (column == StatStore.Column.JOB) {
+                    announce(tools.packets.StatPackets.runtimeStats(state, StatStore.Column.HP), "local_runtime_vitals");
+                    announce(tools.packets.StatPackets.runtimeStats(state, StatStore.Column.MP), "local_runtime_vitals");
                 }
             }
         }
@@ -226,7 +227,7 @@ public class MapleCharacter implements MapleMapObject {
     /** MoopleDEV getSkillLevel: the committed level of a skill, 0 when not learned. */
     public int getSkillLevel(int skillId) throws Exception {
         try (java.sql.Connection c = tools.DatabaseConnection.getConnection()) {
-            return GameRuntimeStore.skillValue(c, record.id, skillId);
+            return SkillStore.skillValue(c, record.id, skillId);
         }
     }
 
@@ -785,7 +786,7 @@ public class MapleCharacter implements MapleMapObject {
     /** Passive item HP/MP recovery percentage bonus (Improved HP/MP Recovery y). */
     public int getItemRecoveryBonus(boolean mp) throws Exception {
         int skillId = mp ? SKILL_IMPROVED_MP_RECOVERY : SKILL_IMPROVED_HP_RECOVERY;
-        if (!constants.ClassicJobs.matchesSkillLineage(getJob(), skillId / 10000)) {
+        if (!constants.ClassicJobs.matchesSkillLineage(getJob(), ClassicJobs.skillBook(skillId))) {
             return 0;
         }
         int level = getSkillLevel(skillId);
@@ -878,10 +879,10 @@ public class MapleCharacter implements MapleMapObject {
      */
     public void takeDamage(int damage) throws Exception {
         Integer guard = getBuffedValue(TemporaryStat.MAGIC_GUARD);
-        GameRuntimeStore.HurtResult hurt = tools.DatabaseConnection.inOptionalTransaction(
-                c -> GameRuntimeStore.hurt(c, record.accountId, record.id, damage, guard == null ? 0 : guard, System.currentTimeMillis()));
+        VitalsStore.HurtResult hurt = tools.DatabaseConnection.inOptionalTransaction(
+                c -> VitalsStore.hurt(c, record.accountId, record.id, damage, guard == null ? 0 : guard, System.currentTimeMillis()));
         if (hurt == null) return;
-        GameRuntimeStore.Snapshot state = hurt.state;
+        StatStore.Snapshot state = hurt.state;
         recordExpActivity();
         reloadRecord();
         announce(tools.packets.StatPackets.recovery(state), "local_damage");
@@ -890,7 +891,7 @@ public class MapleCharacter implements MapleMapObject {
                 announce(tools.packets.InventoryPackets.quantityChanged(hurt.safetyCharm), "local_safety_charm");
             } else {
                 if (hurt.expLost > 0) {
-                    announce(tools.packets.StatPackets.runtimeStats(state, GameRuntimeStore.Column.EXPERIENCE), "local_death_exp");
+                    announce(tools.packets.StatPackets.runtimeStats(state, StatStore.Column.EXPERIENCE), "local_death_exp");
                 }
             }
             java.util.List<Outgoing> out = new java.util.ArrayList<>();
@@ -906,12 +907,12 @@ public class MapleCharacter implements MapleMapObject {
         net.server.channel.ClassicGameSession session = client.getGameSession();
         if (session == null) return;
         synchronized (session) {
-            GameRuntimeStore.Snapshot state = tools.DatabaseConnection.inOptionalTransaction(c -> {
-                GameRuntimeStore.Snapshot before = GameRuntimeStore.read(c, record.id);
+            StatStore.Snapshot state = tools.DatabaseConnection.inOptionalTransaction(c -> {
+                StatStore.Snapshot before = StatStore.read(c, record.id);
                 if (before == null || before.hp <= 0) {
                     return null;
                 }
-                return GameRuntimeStore.heal(c, record.id, hp, mp);
+                return VitalsStore.heal(c, record.id, hp, mp);
             });
             if (state == null) return;
             reloadRecord();

@@ -82,9 +82,10 @@ public final class ClassicMigration {
         }
     }
 
-    public static void requireLocalScope(Properties config) {
-        if (config == null || !"127.0.0.1".equals(config.getProperty("bind")) || !"authenticate-only".equals(config.getProperty("classic.channel.response"))) {
-            throw new IllegalArgumentException("Migration requires explicit loopback authenticate-only scope");
+    /** Channel migration tokens are local only: the channel listener must bind IPv4 loopback. */
+    public static void requireLocalScope(java.net.InetAddress bind) {
+        if (bind == null || !"127.0.0.1".equals(bind.getHostAddress())) {
+            throw new IllegalArgumentException("Migration requires an IPv4 loopback channel listener");
         }
     }
 

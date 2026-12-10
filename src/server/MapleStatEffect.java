@@ -356,17 +356,17 @@ public final class MapleStatEffect {
         final MapleStatEffect skillEffect = effect != null && effect.isSkill() ? effect : null;
         if (skillEffect == null && projectile == null) return Cost.PAID;
         long characterId = chr.getId();
-        client.GameRuntimeStore.Snapshot[] stateHolder = new client.GameRuntimeStore.Snapshot[1];
+        client.StatStore.Snapshot[] stateHolder = new client.StatStore.Snapshot[1];
         java.util.List<client.inventory.ItemStore.Change> items = new java.util.ArrayList<>();
         long[] mesoHolder = { -1 };
         Cost status = tools.DatabaseConnection.inTransaction(connection -> {
             if (skillEffect != null) {
                 client.Skill skill = client.SkillFactory.getSkill(skillEffect.reason);
-                if (!chr.isGM() && (skill == null || client.GameRuntimeStore.skillValue(connection, characterId, skill.getLearnedSkillId()) < skillEffect.level)) {
+                if (!chr.isGM() && (skill == null || client.SkillStore.skillValue(connection, characterId, skill.getLearnedSkillId()) < skillEffect.level)) {
                     connection.rollback();
                     return Cost.NOT_LEARNED;
                 }
-                client.GameRuntimeStore.Snapshot state = client.GameRuntimeStore.spend(connection, characterId, skillEffect.hpCon, skillEffect.mpCon);
+                client.StatStore.Snapshot state = client.VitalsStore.spend(connection, characterId, skillEffect.hpCon, skillEffect.mpCon);
                 boolean paid = state != null;
                 if (paid && skillEffect.getItemCon() > 0) {
                     java.util.List<client.inventory.ItemStore.Change> used = client.inventory.ItemStore.remove(connection, characterId,
@@ -375,7 +375,7 @@ public final class MapleStatEffect {
                     if (paid) items.addAll(used);
                 }
                 if (paid && skillEffect.getMoneyCon() > 0) {
-                    mesoHolder[0] = client.GameRuntimeStore.gainMeso(connection, characterId, -skillEffect.getMoneyCon());
+                    mesoHolder[0] = client.MesoStore.gainMeso(connection, characterId, -skillEffect.getMoneyCon());
                     paid = mesoHolder[0] >= 0;
                 }
                 if (!paid) {

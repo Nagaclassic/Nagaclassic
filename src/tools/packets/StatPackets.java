@@ -2,7 +2,8 @@
 package tools.packets;
 
 import client.ClassicCharacterRecord;
-import client.GameRuntimeStore;
+import client.SkillStore;
+import client.StatStore;
 import java.util.Map;
 import net.SendOpcode;
 import tools.data.output.PacketWriter;
@@ -20,11 +21,11 @@ public final class StatPackets {
                                  .bytes();
     }
 
-    public static byte[] abilityStats(GameRuntimeStore.Snapshot state, int mask) {
+    public static byte[] abilityStats(StatStore.Snapshot state, int mask) {
         return abilityStats(state, mask, state.hp);
     }
 
-    public static byte[] abilityStats(GameRuntimeStore.Snapshot state, int mask, int currentHp) {
+    public static byte[] abilityStats(StatStore.Snapshot state, int mask, int currentHp) {
         // The first flag calls 2D85BC0(0), releasing the AP sender's request lock.
         PacketWriter w = new PacketWriter().opcode(SendOpcode.STAT_CHANGED).u8(1).u8(0).u8(0).u32(mask | 0x4000);
         if ((mask & 0x40) != 0) {
@@ -48,13 +49,13 @@ public final class StatPackets {
         return w.u16(state.abilityPoints).u8(0).u8(0).bytes();
     }
 
-    public static byte[] skillPoints(GameRuntimeStore.Snapshot state) {
+    public static byte[] skillPoints(StatStore.Snapshot state) {
         PacketWriter w = new PacketWriter().opcode(SendOpcode.STAT_CHANGED).u8(0).u8(0).u8(0).u32(0x8000);
         ClassicCharacterRecord.writeSkillPoints(w, state);
         return w.u8(0).u8(0).bytes();
     }
 
-    public static byte[] skillUpdate(GameRuntimeStore.SkillAllocation learned) {
+    public static byte[] skillUpdate(SkillStore.SkillAllocation learned) {
         PacketWriter w = new PacketWriter().opcode(SendOpcode.SKILL_CHANGED).u8(1).u8(0).u8(0)
                                            .u16(learned == null ? 0 : 1);
         if (learned != null) {
@@ -73,7 +74,7 @@ public final class StatPackets {
     }
 
     private static void writeSkill(PacketWriter w, int id, int rank, int masterLevel) {
-        w.u32(id).u32(rank).u32(masterLevel).u64(GameRuntimeStore.PERMANENT_SKILL_TIME);
+        w.u32(id).u32(rank).u32(masterLevel).u64(SkillStore.PERMANENT_SKILL_TIME);
     }
 
     public static byte[] experienceGained(long experience) {
@@ -131,9 +132,9 @@ public final class StatPackets {
         return new PacketWriter().opcode(SendOpcode.GAME_MESSAGE).u8(35).u8(townId).u32(contribution).bytes();
     }
 
-    public static byte[] experienceProgress(GameRuntimeStore.Snapshot state, boolean leveled) {
+    public static byte[] experienceProgress(StatStore.Snapshot state, boolean leveled) {
         if (!leveled) {
-            return runtimeStats(state, GameRuntimeStore.Column.EXPERIENCE);
+            return runtimeStats(state, StatStore.Column.EXPERIENCE);
         }
         PacketWriter w = new PacketWriter().opcode(SendOpcode.STAT_CHANGED).u8(0).u8(0).u8(0);
         w.u32(0x1fc10);
@@ -141,7 +142,7 @@ public final class StatPackets {
         return w.u64(state.experience).u8(0).u8(0).bytes();
     }
 
-    private static void writeLevel(PacketWriter w, GameRuntimeStore.Snapshot state) {
+    private static void writeLevel(PacketWriter w, StatStore.Snapshot state) {
         // Base maxima: the client adds the passive percentages itself; hp/mp are the real current values.
         w.u32(state.level).u32(state.hp).u32(state.maxHp)
                 .u32(state.mp).u32(state.maxMp).u16(state.abilityPoints);
@@ -159,17 +160,17 @@ public final class StatPackets {
     }
 
     /** HP and MP after a consumable: masks 0x400 and 0x1000 (u32 each at 319C67 and 319CD3). */
-    public static byte[] recovery(GameRuntimeStore.Snapshot state) {
+    public static byte[] recovery(StatStore.Snapshot state) {
         return recovery(state, false);
     }
 
     /** As recovery; exclusive releases the client's request latch (first flag, 2D63942 -> 2CD9970(0)). */
-    public static byte[] recovery(GameRuntimeStore.Snapshot state, boolean exclusive) {
+    public static byte[] recovery(StatStore.Snapshot state, boolean exclusive) {
         return new PacketWriter().opcode(SendOpcode.STAT_CHANGED).u8(exclusive ? 1 : 0).u8(0).u8(0).u32(0x1400)
                 .u32(state.hp).u32(state.mp).u8(0).u8(0).bytes();
     }
 
-    public static byte[] runtimeStats(GameRuntimeStore.Snapshot state, GameRuntimeStore.Column column) {
+    public static byte[] runtimeStats(StatStore.Snapshot state, StatStore.Column column) {
         // 2E14950 reads three flags, then 319B20 reads the masked CharacterStat fields.
         PacketWriter w = new PacketWriter().opcode(SendOpcode.STAT_CHANGED).u8(0).u8(0).u8(0);
         switch (column) {

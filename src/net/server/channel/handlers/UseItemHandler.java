@@ -3,7 +3,8 @@ package net.server.channel.handlers;
 
 
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.StatStore;
+import client.VitalsStore;
 import client.MapleClient;
 import net.AbstractMaplePacketHandler;
 import net.server.channel.ClassicGameSession;
@@ -63,19 +64,19 @@ public final class UseItemHandler extends AbstractMaplePacketHandler {
         }
         CharacterStore.Stored character = c.getPlayer().getRecord();
         client.inventory.ItemStore.Change[] changeHolder = new client.inventory.ItemStore.Change[1];
-        GameRuntimeStore.Snapshot state = tools.DatabaseConnection.inOptionalTransaction(connection -> {
+        StatStore.Snapshot state = tools.DatabaseConnection.inOptionalTransaction(connection -> {
             client.inventory.ItemStore.Change used = client.inventory.ItemStore.removeFromSlot(
                     connection, character.id, client.inventory.MapleInventoryType.USE, slot, itemId, 1);
             if (used == null) {
                 return null;
             }
-            GameRuntimeStore.Snapshot before = GameRuntimeStore.read(connection, character.id);
+            StatStore.Snapshot before = StatStore.read(connection, character.id);
             int hpBonus = recovery.hp > 0 ? c.getPlayer().getItemRecoveryBonus(false) : 0;
             int mpBonus = recovery.mp > 0 ? c.getPlayer().getItemRecoveryBonus(true) : 0;
             long hp = (long) recovery.hp * (100 + hpBonus) / 100 + (long) before.currentMaxHp * recovery.hpPercent / 100;
             long mp = (long) recovery.mp * (100 + mpBonus) / 100 + (long) before.currentMaxMp * recovery.mpPercent / 100;
             changeHolder[0] = used;
-            return GameRuntimeStore.heal(connection, character.id, hp, mp);
+            return VitalsStore.heal(connection, character.id, hp, mp);
         });
         if (state == null) {
             s.getSend().packet(InventoryPackets.acknowledgeAction(), "local_use_item_rejected");

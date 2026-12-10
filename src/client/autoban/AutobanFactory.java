@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package client.autoban;
 
+import constants.ClassicJobs;
 import client.MapleCharacter;
 import java.io.IOException;
 import java.util.EnumMap;
@@ -55,12 +56,10 @@ public enum AutobanFactory {
      */
     HIGH_DAMAGE(1, -1, Mode.LOG, Mode.REJECT);
 
-    /** Skill book of the Classic GM job (Skill.wz 800.img). */
-    public static final int GM_SKILL_BOOK = 800;
 
     /** Whether the skill is a GM skill that this character may not have (GM_SKILL). */
     public static boolean isForbiddenGmSkill(MapleCharacter chr, long skillId) {
-        return skillId / 10000 == GM_SKILL_BOOK && !chr.isGameMasterCharacter();
+        return ClassicJobs.skillBook(skillId) == ClassicJobs.GAME_MASTER && !chr.isGameMasterCharacter();
     }
 
     /** off &lt; log &lt; reject &lt; ban. */

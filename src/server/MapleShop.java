@@ -21,8 +21,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 package server;
 
+import constants.ItemConstants;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.MesoStore;
 import client.MapleClient;
 import client.inventory.ClassicEquipment;
 import client.inventory.InventoryStore;
@@ -87,7 +88,7 @@ public final class MapleShop {
             return;
         }
         MapleItemInformationProvider ii = MapleItemInformationProvider.getInstance();
-        boolean equip = itemId / 1000000 == 1;
+        boolean equip = ItemConstants.isEquip(itemId);
         boolean rechargeable = ii.isRechargeable(itemId);
         final int grantQty;
         if (equip) {
@@ -135,10 +136,10 @@ public final class MapleShop {
                 }
             }
             long totalCost = (long) unitPrice * quantity;
-            if (totalCost < 0 || totalCost > GameRuntimeStore.MAX_MESO) {
+            if (totalCost < 0 || totalCost > MesoStore.MAX_MESO) {
                 throw new Refused(ShopPackets.NOT_ENOUGH_MESOS);
             }
-            long newMeso = GameRuntimeStore.gainMeso(connection, chr.id, -totalCost);
+            long newMeso = MesoStore.gainMeso(connection, chr.id, -totalCost);
             if (newMeso < 0) {
                 throw new Refused(ShopPackets.NOT_ENOUGH_MESOS);
             }
@@ -188,7 +189,7 @@ public final class MapleShop {
         }
         MapleItemInformationProvider ii = MapleItemInformationProvider.getInstance();
         int basePrice = Math.max(0, ii.getPrice(itemId));
-        boolean equip = itemId / 1000000 == 1;
+        boolean equip = ItemConstants.isEquip(itemId);
         boolean rechargeable = ii.isRechargeable(itemId);
         double unitPrice = rechargeable ? ii.getUnitPrice(itemId) : 0.0;
         MapleInventoryType type = equip ? MapleInventoryType.EQUIP : ItemStore.typeOf(itemId);
@@ -197,8 +198,8 @@ public final class MapleShop {
             return;
         }
         run(c, "sell", ShopPackets.UNLOCK, (connection, chr) -> {
-            // Lock character before inventory so GameRuntimeStore lock order matches everywhere else.
-            if (GameRuntimeStore.gainMeso(connection, chr.id, 0) < 0) {
+            // Lock character before inventory so the runtime store lock order matches everywhere else.
+            if (MesoStore.gainMeso(connection, chr.id, 0) < 0) {
                 throw new SQLException("Invalid stored mesos");
             }
             List<ItemStore.Change> changes = new ArrayList<>();
@@ -232,7 +233,7 @@ public final class MapleShop {
                 changes.add(ch);
                 gain = sellPrice(basePrice, false, quantity, 0.0);
             }
-            long newMeso = GameRuntimeStore.gainMeso(connection, chr.id, gain);
+            long newMeso = MesoStore.gainMeso(connection, chr.id, gain);
             if (newMeso < 0) {
                 throw new Refused(ShopPackets.ERROR);
             }
@@ -252,7 +253,7 @@ public final class MapleShop {
         }
         MapleItemInformationProvider ii = MapleItemInformationProvider.getInstance();
         run(c, "recharge", ShopPackets.UNLOCK, (connection, chr) -> {
-            if (GameRuntimeStore.gainMeso(connection, chr.id, 0) < 0) {
+            if (MesoStore.gainMeso(connection, chr.id, 0) < 0) {
                 throw new SQLException("Invalid stored mesos");
             }
             ItemStore.Stack stack = ItemStore.stackAt(connection, chr.id, MapleInventoryType.USE, slot);
@@ -265,7 +266,7 @@ public final class MapleShop {
             }
             int missing = slotMax - stack.quantity;
             long cost = rechargeCost(missing, ii.getUnitPrice(stack.itemId));
-            long newMeso = GameRuntimeStore.gainMeso(connection, chr.id, -cost);
+            long newMeso = MesoStore.gainMeso(connection, chr.id, -cost);
             if (newMeso < 0) {
                 throw new Refused(ShopPackets.NOT_ENOUGH_MESOS);
             }

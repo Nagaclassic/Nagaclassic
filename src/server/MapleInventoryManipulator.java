@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 package server;
 
+import constants.ItemConstants;
 import client.CashShopStore;
 import client.CharacterStore;
 import client.MapleClient;
@@ -75,7 +76,7 @@ public final class MapleInventoryManipulator {
      * transaction, then the INVENTORY_CHANGED packet. Returns false and changes nothing when the items do not fit.
      */
     public static boolean addById(MapleClient c, int itemId, short quantity) throws Exception {
-        if (isEquipment(itemId) && quantity != 1) {
+        if (ItemConstants.isEquip(itemId) && quantity != 1) {
             throw new IllegalArgumentException("Equipment is added one piece at a time");
         }
         CharacterStore.Stored character = c.getPlayer().getRecord();
@@ -90,13 +91,9 @@ public final class MapleInventoryManipulator {
         return true;
     }
 
-    private static boolean isEquipment(int itemId) {
-        return itemId / 1000000 == 1;
-    }
-
     /** Whether the bag of this store can hold the item: stackable items and ordinary equipment, no cash items. */
     public static boolean isOrdinary(int itemId) {
-        return isEquipment(itemId) || ItemStore.typeOf(itemId) != null;
+        return ItemConstants.isEquip(itemId) || ItemStore.typeOf(itemId) != null;
     }
 
     /**
@@ -104,7 +101,7 @@ public final class MapleInventoryManipulator {
      * Throws FullInventoryException when they do not fit; the caller rolls back.
      */
     public static List<ItemStore.Change> add(Connection connection, CharacterStore.Stored character, int itemId, int quantity) throws SQLException, IOException {
-        if (!isEquipment(itemId)) {
+        if (!ItemConstants.isEquip(itemId)) {
             return ItemStore.add(connection, character.accountId, character.id, itemId, quantity, RULES);
         }
         int bodyPart = ClassicEquipment.slotFor(itemId);
@@ -124,12 +121,12 @@ public final class MapleInventoryManipulator {
 
     /** Takes ordinary equipment out of the bag or stackable items inside the caller's transaction; null when there are fewer. */
     public static List<ItemStore.Change> remove(Connection connection, long characterId, int itemId, int quantity) throws SQLException {
-        return isEquipment(itemId) ? removeEquipment(connection, characterId, itemId, quantity) : ItemStore.remove(connection, characterId, itemId, quantity);
+        return ItemConstants.isEquip(itemId) ? removeEquipment(connection, characterId, itemId, quantity) : ItemStore.remove(connection, characterId, itemId, quantity);
     }
 
     /** MoopleDEV countById over the bag and, for equipment, the worn pieces too. */
     public static int count(Connection connection, long characterId, int itemId) throws SQLException {
-        if (!isEquipment(itemId)) {
+        if (!ItemConstants.isEquip(itemId)) {
             return ItemStore.count(connection, characterId, itemId);
         }
         int count = 0;
@@ -198,7 +195,7 @@ public final class MapleInventoryManipulator {
                 }
                 for (Exchange entry : entries) {
                     if (entry.count <= 0 || !possible) continue;
-                    if (entry.itemId / 1000000 == 5) {
+                    if (ItemConstants.isCash(entry.itemId)) {
                         cash.add(CashShopStore.grantToBag(connection, character.accountId, character.id, entry.itemId, entry.count,
                                 entry.days == 0 ? 0 : now + entry.days * 86_400_000L, CashShop.petLifetime(entry.itemId, now), now));
                     } else {
@@ -243,7 +240,7 @@ public final class MapleInventoryManipulator {
         }
         long characterId = c.getPlayer().getRecord().id;
         try (Connection connection = DatabaseConnection.getConnection()) {
-            if (isEquipment(itemId)) {
+            if (ItemConstants.isEquip(itemId)) {
                 int free = 0;
                 boolean[] occupied = new boolean[25];
                 for (InventoryStore.Equipment piece : InventoryStore.equipment(connection, characterId, false)) {

@@ -3,7 +3,9 @@ package net.server.channel.handlers;
 
 import client.AccountStore;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.EquipmentStore;
+import client.SkillStore;
+import client.StatStore;
 import client.MapleCharacter;
 import client.MapleClient;
 import client.Skill;
@@ -88,41 +90,41 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                     if (amount < 0) {
                         throw new IOException("Invalid experience grant");
                     }
-                    chr.updateStat(GameRuntimeStore.Column.EXPERIENCE, Math.addExact(chr.getRecord().runtime.experience, amount));
+                    chr.updateStat(StatStore.Column.EXPERIENCE, Math.addExact(chr.getRecord().runtime.experience, amount));
                     return;
                 }
             case GmCommandId.SET_JOB:
                 MapleAdminActions.setJob(c, integerArgument(slea));
                 return;
             case GmCommandId.SET_LEVEL:
-                chr.updateStat(GameRuntimeStore.Column.LEVEL, integerArgument(slea));
+                chr.updateStat(StatStore.Column.LEVEL, integerArgument(slea));
                 return;
             case GmCommandId.SET_STR:
-                chr.updateStat(GameRuntimeStore.Column.STR, integerArgument(slea));
+                chr.updateStat(StatStore.Column.STR, integerArgument(slea));
                 return;
             case GmCommandId.SET_DEX:
-                chr.updateStat(GameRuntimeStore.Column.DEX, integerArgument(slea));
+                chr.updateStat(StatStore.Column.DEX, integerArgument(slea));
                 return;
             case GmCommandId.SET_INT:
-                chr.updateStat(GameRuntimeStore.Column.INT, integerArgument(slea));
+                chr.updateStat(StatStore.Column.INT, integerArgument(slea));
                 return;
             case GmCommandId.SET_LUK:
-                chr.updateStat(GameRuntimeStore.Column.LUK, integerArgument(slea));
+                chr.updateStat(StatStore.Column.LUK, integerArgument(slea));
                 return;
             case GmCommandId.SET_HP:
             case GmCommandId.SET_MAX_HP:
-                chr.updateStat(GameRuntimeStore.Column.HP, integerArgument(slea));
+                chr.updateStat(StatStore.Column.HP, integerArgument(slea));
                 return;
             case GmCommandId.SET_MP:
             case GmCommandId.SET_MAX_MP:
-                chr.updateStat(GameRuntimeStore.Column.MP, integerArgument(slea));
+                chr.updateStat(StatStore.Column.MP, integerArgument(slea));
                 return;
             case GmCommandId.GRANT_AP:
                 {
                     int delta = slea.readInt();
                     requireAvailable(slea, 0);
-                    long updated = Math.max(0L, Math.min(GameRuntimeStore.MAX_STAT, (long) chr.getRecord().runtime.abilityPoints + delta));
-                    chr.updateStat(GameRuntimeStore.Column.AP, updated);
+                    long updated = Math.max(0L, Math.min(StatStore.MAX_STAT, (long) chr.getRecord().runtime.abilityPoints + delta));
+                    chr.updateStat(StatStore.Column.AP, updated);
                     return;
                 }
             case GmCommandId.MASTER_ALL_SKILLS:
@@ -140,7 +142,7 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                     }
                     int level = Math.max(0, Math.min(skill.getMaxLevel(), requested));
                     synchronized (c.getGameSession()) {
-                        GameRuntimeStore.Snapshot state = GameRuntimeStore.setSkill(chr.getAccountID(), chr.getId(), skillId, level);
+                        StatStore.Snapshot state = SkillStore.setSkill(chr.getAccountID(), chr.getId(), skillId, level);
                         chr.reloadRecord();
                         c.announce(StatPackets.skillUpdates(Collections.singletonMap(skillId, level)), "local_gm_set_skill");
                         c.announce(StatPackets.skillPoints(state), "local_skill_points");
@@ -149,7 +151,7 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                 }
             case GmCommandId.RESTORE:
                 requireAvailable(slea, 0);
-                chr.heal(GameRuntimeStore.MAX_VITAL, GameRuntimeStore.MAX_VITAL);
+                chr.heal(StatStore.MAX_VITAL, StatStore.MAX_VITAL);
                 return;
             case GmCommandId.KILL_ALL_MOBS:
                 requireAvailable(slea, 0);
@@ -173,7 +175,7 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
                     throw new IOException("Unexpected cooldown argument");
                 }
                 synchronized (c.getGameSession()) {
-                    GameRuntimeStore.mutate(chr.getRecord().accountId, chr.getRecord().id, GameRuntimeStore.Column.NOCOOLTIME, chr.getRecord().runtime.noCooldown ? 0 : 1);
+                    StatStore.mutate(chr.getRecord().accountId, chr.getRecord().id, StatStore.Column.NOCOOLTIME, chr.getRecord().runtime.noCooldown ? 0 : 1);
                     chr.reloadRecord();
                 }
                 NPCScriptManager.speak(c, MapleAdminActions.NPC, chr.getRecord().runtime.noCooldown ? "Cooldown override enabled." : "Cooldown override disabled.");
@@ -230,7 +232,7 @@ public final class AdminCommandHandler extends AbstractMaplePacketHandler {
         requireAvailable(slea, 0);
         int slot = ClassicEquipment.slotFor((int) item);
         ClassicEquipment.encode(slot, (int) item);
-        GameRuntimeStore.giveEquipment(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id, (int) item, slot);
+        EquipmentStore.giveEquipment(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id, (int) item, slot);
         c.getGameSession().refreshField();
     }
 

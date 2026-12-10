@@ -1,7 +1,7 @@
 // Credits: NagasakiGG
 package client.command;
 
-import client.GameRuntimeStore;
+import client.SkillStore;
 import client.MapleClient;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -141,7 +141,7 @@ public final class Commands {
 
     public static void maxSkills(MapleClient c) throws Exception {
         synchronized (c.getGameSession()) {
-            Map<Integer, Integer> ranks = GameRuntimeStore.maxSkills(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id);
+            Map<Integer, Integer> ranks = SkillStore.maxSkills(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id);
             c.getPlayer().reloadRecord();
             c.announce(StatPackets.skillUpdates(ranks), "local_gm_max_skills");
             c.announce(StatPackets.skillPoints(c.getPlayer().getRecord().runtime), "local_skill_points");

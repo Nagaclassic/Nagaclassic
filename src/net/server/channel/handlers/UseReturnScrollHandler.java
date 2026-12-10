@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package net.server.channel.handlers;
 
+import constants.ItemConstants;
 import client.CharacterStore;
 import client.MapleCharacter;
 import client.MapleClient;
@@ -49,11 +50,11 @@ public final class UseReturnScrollHandler extends AbstractMaplePacketHandler {
 
     /** The map a scroll leads to from here, or -1 when the item is no return scroll, the map is missing or the character is dead. */
     private static long town(MapleCharacter chr, int itemId) throws Exception {
-        int moveTo = itemId / 10000 == 203 ? MapleItemInformationProvider.getInstance().getMoveTo(itemId) : 0;
+        int moveTo = ItemConstants.isReturnScroll(itemId) ? MapleItemInformationProvider.getInstance().getMoveTo(itemId) : 0;
         if (moveTo <= 0 || chr.reloadHp() <= 0) {
             return -1;
         }
-        long town = moveTo == 999999999 ? ClassicMaps.load(chr.getMapId()).returnMap : moveTo;
+        long town = moveTo == ClassicMaps.NO_MAP ? ClassicMaps.load(chr.getMapId()).returnMap : moveTo;
         try {
             ClassicMaps.load(town).portal(0);
             return town;

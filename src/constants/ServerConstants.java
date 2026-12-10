@@ -21,7 +21,7 @@ public final class ServerConstants {
     // =========================================================================
     public static final int DEFAULT_VERSION = 100;
     public static final int DEFAULT_LOCALE = 1;
-    public static final String DEFAULT_OPCODE_SET = "client-20261118";
+    public static final int DEFAULT_CLIENT_BUILD = 20261118;
     public static final String DEFAULT_WZ_PATH = "data/classic-xml";
 
     // =========================================================================
@@ -120,7 +120,7 @@ public final class ServerConstants {
     public static int GM_CHARACTER_JOB = DEFAULT_GM_CHARACTER_JOB;
     public static String GM_CHARACTER_EQUIPMENT = DEFAULT_GM_CHARACTER_EQUIPMENT;
     public static String AUTOBAN_LOG = DEFAULT_AUTOBAN_LOG;
-    public static String OPCODE_SET = DEFAULT_OPCODE_SET;
+    public static int CLIENT_BUILD = DEFAULT_CLIENT_BUILD;
     private static Properties settings;
 
     private ServerConstants() {
@@ -187,7 +187,7 @@ public final class ServerConstants {
         GM_CHARACTER_JOB = number(values, "gm.character.job", DEFAULT_GM_CHARACTER_JOB, 0, 65535);
         GM_CHARACTER_EQUIPMENT = values.getProperty("gm.character.equipment", DEFAULT_GM_CHARACTER_EQUIPMENT).trim();
         AUTOBAN_LOG = values.getProperty("autoban.log", DEFAULT_AUTOBAN_LOG).trim();
-        OPCODE_SET = opcodeSet(values);
+        CLIENT_BUILD = number(values, "client.build", DEFAULT_CLIENT_BUILD, 20000101, 99991231);
         client.autoban.AutobanFactory.configure(values);
         settings = values;
     }
@@ -212,7 +212,7 @@ public final class ServerConstants {
             }
         }
         number(values, "channels0", DEFAULT_CHANNELS, 1, 5);
-        opcodeSet(values);
+        number(values, "client.build", DEFAULT_CLIENT_BUILD, 20000101, 99991231);
         for (String role : new String[] { "login", "channel" }) {
             boolean channel = "channel".equals(role);
             number(values, role + ".max.connections", channel ? DEFAULT_CHANNEL_MAX_CONNECTIONS : DEFAULT_LOGIN_MAX_CONNECTIONS, 1, 64);
@@ -295,28 +295,10 @@ public final class ServerConstants {
         }
     }
 
-    private static String opcodeSet(Properties values) throws IOException {
-        String set = values.getProperty("opcodes", DEFAULT_OPCODE_SET).trim();
-        if (!set.matches("client-[0-9]{8}")) {
-            throw new IOException("opcodes must name a set like client-20261118");
-        }
-        return set;
-    }
-
-    /** The selected opcode set, e.g. client-20261118 for the client build of 18.11.2026. */
-    public static String getOpcodeSet() {
-        ensureLoaded();
-        return OPCODE_SET;
-    }
-
-    /** Build date (yyyymmdd) of the client the selected opcode set belongs to. */
+    /** Client build date used by existing packet-format gates, independent of opcode storage. */
     public static int getClientBuild() {
-        String set = getOpcodeSet();
-        String override = System.getProperty("opcodes.directory");
-        if (override != null && Paths.get(override).getFileName() != null && Paths.get(override).getFileName().toString().matches("client-[0-9]{8}")) {
-            set = Paths.get(override).getFileName().toString();
-        }
-        return Integer.parseInt(set.substring("client-".length()));
+        ensureLoaded();
+        return CLIENT_BUILD;
     }
 
     private static void ensureLoaded() {
@@ -348,6 +330,7 @@ public final class ServerConstants {
         load();
         boolean channel = "channel".equals(role);
         Properties profile = DebuggOptions.protocolSettings(channel);
+        profile.setProperty("role", role);
         profile.setProperty("bind", HOST);
         profile.setProperty("port", Integer.toString(channel ? CHANNEL_PORT : LOGIN_PORT));
         profile.setProperty("max.connections", Integer.toString(number(settings, role + ".max.connections", channel ? DEFAULT_CHANNEL_MAX_CONNECTIONS : DEFAULT_LOGIN_MAX_CONNECTIONS, 1, 64)));
@@ -356,10 +339,6 @@ public final class ServerConstants {
         if (!channel) {
             profile.setProperty("classic.local.select.channel.port", Integer.toString(CHANNEL_PORT));
         }
-        profile.setProperty("classic.locale.candidate", Integer.toString(LOCALE));
-        profile.setProperty("classic.alternate.minimum.version", Integer.toString(VERSION));
-        profile.setProperty("classic.alternate.maximum.version", Integer.toString(VERSION));
-        profile.setProperty("classic.alternate.temporary.version", Integer.toString(VERSION));
         return profile;
     }
 }

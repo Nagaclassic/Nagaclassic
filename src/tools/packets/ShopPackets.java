@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 package tools.packets;
 
+import constants.ItemConstants;
 import java.io.IOException;
 import java.util.List;
 import net.SendOpcode;
@@ -65,7 +66,7 @@ public final class ShopPackets {
     private static void writeItem(PacketWriter w, MapleShopItem item, MapleItemInformationProvider ii) throws IOException {
         int itemId = item.itemId;
         boolean rechargeable = ii.isRechargeable(itemId);
-        int maxPerSlot = (itemId / 1000000 == 1 || rechargeable) ? 1 : Math.max(1, ii.getSlotMax(itemId));
+        int maxPerSlot = (ItemConstants.isEquip(itemId) || rechargeable) ? 1 : Math.max(1, ii.getSlotMax(itemId));
         w.u32(0)
                 .u32(0)
                 .u32(itemId)

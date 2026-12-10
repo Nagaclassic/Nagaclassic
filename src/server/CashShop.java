@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package server;
 
+import constants.ItemConstants;
 import client.CashBalanceStore;
 import client.CashShopStore;
 import client.CharacterStore;
@@ -298,7 +299,7 @@ public final class CashShop {
     }
 
     public static long petLifetime(int itemId, long acquiredMs) throws IOException {
-        if (itemId / 10000 != 500) {
+        if (!ItemConstants.isPet(itemId)) {
             return 0;
         }
         MapleData info = MapleItemInformationProvider.getInstance().getPetInfo(itemId);
@@ -336,7 +337,7 @@ public final class CashShop {
     }
 
     public static boolean canMoveToLocker(int itemId) throws IOException {
-        return itemId / 10000 != 500 || !petFlag(MapleItemInformationProvider.getInstance().getPetInfo(itemId), "noMoveToLocker", itemId);
+        return !ItemConstants.isPet(itemId) || !petFlag(MapleItemInformationProvider.getInstance().getPetInfo(itemId), "noMoveToLocker", itemId);
     }
 
     private static boolean petFlag(MapleData info, String name, int itemId) throws IOException {

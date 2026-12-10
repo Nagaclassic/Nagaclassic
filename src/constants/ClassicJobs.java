@@ -77,6 +77,16 @@ public final class ClassicJobs {
         return level >= (step == 2 ? 30 : 70);
     }
 
+    /** The job whose skill book holds a skill ID (MoopleEurope skillId / 10000). */
+    public static int skillBook(int skillId) {
+        return skillId / 10000;
+    }
+
+    /** skillBook for unchecked wire values. */
+    public static long skillBook(long skillId) {
+        return skillId / 10000;
+    }
+
     public static boolean supportsSkillBook(int job, int bookJob) {
         return job != GAME_MASTER && matchesSkillLineage(job, bookJob) && hasSkillData(bookJob);
     }

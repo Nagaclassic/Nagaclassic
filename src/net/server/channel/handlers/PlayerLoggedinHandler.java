@@ -39,13 +39,9 @@ public final class PlayerLoggedinHandler extends AbstractMaplePacketHandler {
             c.setLoggedIn(true);
             c.setChannel(binding.channel);
             c.record("channel_migration_authenticated account_id=" + binding.accountId + " character_id=" + binding.characterId + " selected_channel=" + binding.channel);
-            if (c.isFieldEntryEnabled()) {
-                ClassicGameSession game = new ClassicGameSession(player, binding.channel, c.getSender()::packet);
-                c.setGameSession(game);
-                game.open();
-            } else {
-                c.record("channel_field_entry=pending_native_response");
-            }
+            ClassicGameSession game = new ClassicGameSession(player, binding.channel, c.getSender()::packet);
+            c.setGameSession(game);
+            game.open();
             return true;
         });
     }

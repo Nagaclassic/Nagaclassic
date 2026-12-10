@@ -15,6 +15,9 @@ import provider.MapleDataProviderFactory;
  */
 public final class ClassicMaps {
 
+    /** Map.wz value for "no map": no portal target, no return map; also the highest map ID. */
+    public static final int NO_MAP = 999999999;
+
     private static final Map<Long, MapData> CACHE = new ConcurrentHashMap<Long, MapData>();
 
     private ClassicMaps() {
@@ -31,7 +34,7 @@ public final class ClassicMaps {
             type = MapleDataTool.getValueInt(e, "pt", 0);
             x = MapleDataTool.getValueInt(e, "x", 0);
             y = MapleDataTool.getValueInt(e, "y", 0);
-            targetMap = MapleDataTool.getValueInt(e, "tm", 999999999) & 0xffffffffL;
+            targetMap = MapleDataTool.getValueInt(e, "tm", NO_MAP) & 0xffffffffL;
             name = MapleDataTool.getValueText(e, "pn", "");
             targetName = MapleDataTool.getValueText(e, "tn", "");
             script = MapleDataTool.getValueText(e, "script", "");
@@ -112,10 +115,10 @@ public final class ClassicMaps {
             MapleData info = child(root, "info");
             syncEffects = info != null && MapleDataTool.getValueInt(info, "syncEffectObjectOnEnter", 0) != 0;
             createMobInterval = info == null ? 0 : MapleDataTool.getValueInt(info, "createMobInterval", 0);
-            long back = info == null ? 999999999 : MapleDataTool.getValueInt(info, "returnMap", 999999999);
-            returnMap = back == 999999999 ? id : back;
-            long forced = info == null ? 999999999 : MapleDataTool.getValueInt(info, "forcedReturn", 999999999);
-            forcedReturn = forced == 999999999 ? id : forced;
+            long back = info == null ? NO_MAP : MapleDataTool.getValueInt(info, "returnMap", NO_MAP);
+            returnMap = back == NO_MAP ? id : back;
+            long forced = info == null ? NO_MAP : MapleDataTool.getValueInt(info, "forcedReturn", NO_MAP);
+            forcedReturn = forced == NO_MAP ? id : forced;
             List<Portal> ps = new ArrayList<Portal>();
             MapleData p = child(root, "portal");
             if (p != null) {

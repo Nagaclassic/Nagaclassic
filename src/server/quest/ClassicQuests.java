@@ -2,7 +2,10 @@
 package server.quest;
 
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.MesoStore;
+import client.ProgressionStore;
+import client.SkillStore;
+import client.StatStore;
 import client.inventory.ItemStore;
 import java.io.IOException;
 import java.security.SecureRandom;
@@ -408,26 +411,26 @@ public final class ClassicQuests {
                 statement.setLong(parameter, questId);
                 if (statement.executeUpdate() == 1 || (!complete && restart(connection, character.id, questId))) {
                     if (experience != 0) {
-                        GameRuntimeStore.addExperience(connection, character.id, experience);
+                        ProgressionStore.addExperience(connection, character.id, experience);
                     }
                     for (int[] grant : professionExp) {
                         // Learning (value 0) gives crafting level 1; then the EXP counts, capped by the character level.
-                        int before = GameRuntimeStore.skillValue(connection, character.id, grant[0]);
+                        int before = SkillStore.skillValue(connection, character.id, grant[0]);
                         int after = server.CraftingFactory.addExp(before, grant[1], character.level);
                         if (after != before) {
-                            GameRuntimeStore.setSkillValue(connection, character.id, grant[0], after);
+                            SkillStore.setSkillValue(connection, character.id, grant[0], after);
                             skills.put(grant[0], after);
                         }
                     }
                     if (mesoGain != 0) {
                         // MoopleDEV MesoAction.check: a cost needs enough meso; a gain must not overflow.
-                        meso = GameRuntimeStore.gainMeso(connection, character.id, mesoGain);
+                        meso = MesoStore.gainMeso(connection, character.id, mesoGain);
                         if (meso < 0) {
                             throw new Refused("Meso", QuestPackets.error(mesoGain < 0 ? QuestPackets.NO_MESO : QuestPackets.MESO_CAP));
                         }
                     }
                     if (fameGain != 0) {
-                        fame = GameRuntimeStore.gainFame(connection, character.id, fameGain);
+                        fame = StatStore.gainFame(connection, character.id, fameGain);
                     }
                     if (contrAct != null) {
                         Citizenship.State citState = Citizenship.loadAccount(connection, character.accountId);

@@ -1,8 +1,9 @@
 // Credits: NagasakiGG
 package server;
 
+import constants.ItemConstants;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.MesoStore;
 import client.MapleClient;
 import client.inventory.ClassicEquipment;
 import client.inventory.InventoryStore;
@@ -107,7 +108,7 @@ public final class MapleStorage {
         answer("store", (connection, chr, storage) -> {
             Answer answer = new Answer();
             // Locks the character row, as every inventory change does first.
-            answer.meso = GameRuntimeStore.gainMeso(connection, chr.id, -storeFee);
+            answer.meso = MesoStore.gainMeso(connection, chr.id, -storeFee);
             if (answer.meso < 0) {
                 throw new Refused(StoragePackets.CANNOT_PAY_FEE);
             }
@@ -117,7 +118,7 @@ public final class MapleStorage {
             if (!storable(itemId)) {
                 throw new Refused(StoragePackets.FAILED);
             }
-            MapleInventoryType type = itemId / 1000000 == 1 ? MapleInventoryType.EQUIP : ItemStore.typeOf(itemId);
+            MapleInventoryType type = ItemConstants.isEquip(itemId) ? MapleInventoryType.EQUIP : ItemStore.typeOf(itemId);
             ItemStore.Change change;
             if (type == MapleInventoryType.EQUIP) {
                 InventoryStore.Equipment piece = bagEquipment(connection, chr.id, slot, itemId);
@@ -132,7 +133,7 @@ public final class MapleStorage {
                 if (stack == null || stack.itemId != itemId) {
                     throw new Refused(StoragePackets.FAILED);
                 }
-                if (ItemStore.isThrowingStar(itemId) || quantity == stack.quantity) {
+                if (ItemConstants.isThrowingStar(itemId) || quantity == stack.quantity) {
                     StorageStore.put(connection, storage, chr.id, stack.id);
                     change = ItemStore.Change.removed(type, slot, itemId);
                 } else {
@@ -167,7 +168,7 @@ public final class MapleStorage {
                 requireSlot(slot);
                 StorageStore.take(connection, item, chr.id, slot);
                 answer.inventory = InventoryPackets.equipmentAdded(slot, item.itemId, item.flag);
-            } else if (ItemStore.isThrowingStar(item.itemId)) {
+            } else if (ItemConstants.isThrowingStar(item.itemId)) {
                 int slot = freeSlot(connection, chr.id, type);
                 requireSlot(slot);
                 StorageStore.take(connection, item, chr.id, slot);
@@ -202,13 +203,13 @@ public final class MapleStorage {
     /** MoopleDEV meso: positive takes out, negative stores; the amount is limited to what the other side can hold. */
     public void meso(long requested) throws IOException {
         answer("meso", (connection, chr, storage) -> {
-            long carried = GameRuntimeStore.meso(connection, chr.id);
+            long carried = MesoStore.meso(connection, chr.id);
             long gain = mesoTransfer(requested, carried, storage.meso);
             if (gain == 0) {
                 throw new Refused(StoragePackets.NOT_ENOUGH_MESOS);
             }
             Answer answer = new Answer();
-            answer.meso = GameRuntimeStore.gainMeso(connection, chr.id, gain);
+            answer.meso = MesoStore.gainMeso(connection, chr.id, gain);
             if (answer.meso < 0) {
                 throw new Refused(StoragePackets.NOT_ENOUGH_MESOS);
             }
@@ -221,10 +222,10 @@ public final class MapleStorage {
     /** The mesos the character gains (negative: stores) for a request; 0 when it is not possible. */
     public static long mesoTransfer(long requested, long carried, long stored) {
         if (requested > 0 && requested <= stored) {
-            return Math.max(0, Math.min(requested, GameRuntimeStore.MAX_MESO - carried));
+            return Math.max(0, Math.min(requested, MesoStore.MAX_MESO - carried));
         }
         if (requested < 0 && requested >= -carried) {
-            return -Math.max(0, Math.min(-requested, GameRuntimeStore.MAX_MESO - stored));
+            return -Math.max(0, Math.min(-requested, MesoStore.MAX_MESO - stored));
         }
         return 0;
     }
@@ -256,7 +257,7 @@ public final class MapleStorage {
         CharacterStore.Stored chr = c.getPlayer().getRecord();
         return DatabaseConnection.inTransaction(connection -> {
             // Character before storage: the lock order of all inventory changes.
-            if (GameRuntimeStore.gainMeso(connection, chr.id, 0) < 0) {
+            if (MesoStore.gainMeso(connection, chr.id, 0) < 0) {
                 throw new SQLException("Invalid stored mesos");
             }
             return operation.run(connection, chr, StorageStore.load(connection, chr.accountId, chr.id));
@@ -294,7 +295,7 @@ public final class MapleStorage {
     }
 
     private static boolean owns(Connection connection, long characterId, int itemId) throws SQLException {
-        if (itemId / 1000000 != 1) {
+        if (!ItemConstants.isEquip(itemId)) {
             return ItemStore.count(connection, characterId, itemId) > 0;
         }
         for (InventoryStore.Equipment piece : InventoryStore.equipment(connection, characterId, true)) {
@@ -307,14 +308,14 @@ public final class MapleStorage {
 
     /** Untradeable and quest items stay with their character, unless the account may share them. */
     private static boolean storable(int itemId) throws IOException {
-        if (itemId / 1000000 != 1 && ItemStore.typeOf(itemId) == null) {
+        if (!ItemConstants.isEquip(itemId) && ItemStore.typeOf(itemId) == null) {
             return false;
         }
         return flag(itemId, "accountSharable") || (!flag(itemId, "tradeBlock") && !flag(itemId, "quest"));
     }
 
     private static boolean flag(int itemId, String name) throws IOException {
-        if (itemId / 1000000 == 1) {
+        if (ItemConstants.isEquip(itemId)) {
             return ClassicEquipment.hasInfoFlag(itemId, name);
         }
         MapleData item = MapleItemInformationProvider.getInstance().getItemData(itemId);

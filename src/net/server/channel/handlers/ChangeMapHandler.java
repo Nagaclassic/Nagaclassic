@@ -1,7 +1,7 @@
 // Credits: NagasakiGG
 package net.server.channel.handlers;
 
-import client.GameRuntimeStore;
+import client.VitalsStore;
 import client.MapleCharacter;
 import client.MapleClient;
 import java.io.IOException;
@@ -42,7 +42,7 @@ public final class ChangeMapHandler extends AbstractMaplePacketHandler {
             throw new IOException("Unexpected field key");
         }
         if (request.revive) {
-            boolean revived = GameRuntimeStore.revive(chr.getRecord().id, GameRuntimeStore.DEFAULT_REVIVE_HP);
+            boolean revived = VitalsStore.revive(chr.getRecord().id, VitalsStore.DEFAULT_REVIVE_HP);
             if (!revived) {
                 throw new IOException("Revive request of a living character");
             }
@@ -67,7 +67,7 @@ public final class ChangeMapHandler extends AbstractMaplePacketHandler {
         }
         // As in MoopleDEV, the target decides and not the portal type: 1 (invisible, e.g. into the trees of 10002070) and
         // 3 (walked into) lead to other maps just as 2 (visible) does.
-        if (from.targetMap == 999999999L) {
+        if (from.targetMap == server.maps.ClassicMaps.NO_MAP) {
             c.announce(tools.packets.InventoryPackets.acknowledgeAction(), "local_portal_refused");
             return;
         }

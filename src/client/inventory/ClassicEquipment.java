@@ -1,5 +1,6 @@
 package client.inventory;
 
+import constants.ItemConstants;
 import java.io.IOException;
 import java.util.*;
 import server.MapleItemInformationProvider;
@@ -22,7 +23,7 @@ public final class ClassicEquipment {
      * 12/13/15/16, 112 pendant 17, 113 belt 22, 114 medal 21; weapons 11. The first part is the default.
      */
     public static int[] bodyParts(int itemId) throws IOException {
-        int category = itemId / 10000;
+        int category = ItemConstants.category(itemId);
         switch (category) {
             case 100: return new int[] { 1 };
             case 101: return new int[] { 2 };
@@ -67,7 +68,7 @@ public final class ClassicEquipment {
 
     /** The Character.wz folder of an equipment item. */
     public static String group(int itemId) throws IOException {
-        switch (itemId / 10000) {
+        switch (ItemConstants.category(itemId)) {
             case 100: return "Cap";
             case 101:
             case 102:

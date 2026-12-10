@@ -2,7 +2,7 @@
 package server.quest;
 
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.StatStore;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -51,7 +51,7 @@ public final class QuestTransactions {
             ClassicRoger.State prior = ClassicRoger.state(connection, character.id);
             ClassicRoger.State state = ClassicRoger.accept(connection, character);
             granted = prior == ClassicRoger.State.INACTIVE && state == ClassicRoger.State.HAS_APPLE;
-            hp = GameRuntimeStore.read(connection, character.id).hp;
+            hp = StatStore.read(connection, character.id).hp;
         }
         return new Start(progress, granted, hp);
     }

@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package client;
 
+import constants.ItemConstants;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -449,7 +450,7 @@ public final class CashShopStore {
     }
 
     private static int wornPosition(int itemId) {
-        switch (itemId / 10000) {
+        switch (ItemConstants.category(itemId)) {
             case 100:
                 // Cap
                 return -101;
@@ -628,10 +629,10 @@ public final class CashShopStore {
     }
 
     private static int inventoryType(int templateId) {
-        if (templateId / 1000000 == 1) {
+        if (ItemConstants.isEquip(templateId)) {
             return CASH_EQUIPMENT;
         }
-        return templateId / 1000000 == 5 ? CASH_ITEMS : 0;
+        return ItemConstants.isCash(templateId) ? CASH_ITEMS : 0;
     }
 
     private static Item item(ResultSet row, long accountId) throws SQLException {

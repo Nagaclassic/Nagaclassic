@@ -53,7 +53,7 @@ public final class PortalScriptManager {
                                                     .method("getTargetMapId", args -> portal.targetMap)
                                                     .method("getTargetPortalName", args -> portal.targetName)
                                                     .method("warpToTarget", args -> {
-                                                        if (portal.targetMap == 999999999L) {
+                                                        if (portal.targetMap == server.maps.ClassicMaps.NO_MAP) {
                                                             throw new IllegalArgumentException("Portal has no map target");
                                                         }
                                                         ClassicMaps.Portal target = ClassicMaps.load(portal.targetMap)

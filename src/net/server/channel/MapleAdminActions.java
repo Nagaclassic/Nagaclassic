@@ -2,7 +2,7 @@
 package net.server.channel;
 
 import client.CashBalanceStore;
-import client.GameRuntimeStore;
+import client.StatStore;
 import client.MapleClient;
 import client.command.ClassicGmCommands;
 import constants.ClassicJobs;
@@ -25,7 +25,7 @@ public final class MapleAdminActions {
     public static void bind(AbstractScriptManager.Api api, ClassicGameSession session, boolean remote) {
         api.method("canManage", args -> allowed(session, remote)).method("setLevel", args -> {
                require(session, remote);
-               session.getPlayer().updateStat(GameRuntimeStore.Column.LEVEL, AbstractScriptManager.number(args, 0, 1, 200));
+               session.getPlayer().updateStat(StatStore.Column.LEVEL, AbstractScriptManager.number(args, 0, 1, 200));
                return null;
            }).method("getJobChoices", args -> {
                require(session, remote);
@@ -55,7 +55,7 @@ public final class MapleAdminActions {
                return CashBalanceStore.grantToGm(session.currentCharacter().accountId, amount);
            }).method("resetExp", args -> {
                require(session, remote);
-               session.getPlayer().updateStat(GameRuntimeStore.Column.EXPERIENCE, 0);
+               session.getPlayer().updateStat(StatStore.Column.EXPERIENCE, 0);
                return null;
            }).method("getTestItemMenu", args -> {
                require(session, remote);
@@ -91,7 +91,7 @@ public final class MapleAdminActions {
                     .keySet() + "\r\n" + ClassicGmCommands.JOB.usage());
             return;
         }
-        c.getPlayer().updateStat(GameRuntimeStore.Column.JOB, job);
+        c.getPlayer().updateStat(StatStore.Column.JOB, job);
     }
 
     private static boolean allowed(ClassicGameSession session, boolean remote) throws Exception {

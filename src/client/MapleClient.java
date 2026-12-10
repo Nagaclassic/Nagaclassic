@@ -61,7 +61,6 @@ public class MapleClient {
     private int speakingNpc;
     private server.MapleStorage storage;
     private server.MapleShop shop;
-    private boolean fieldEntryEnabled;
     private String remoteAddress = "";
     private boolean transitionPending;
     // Set by net.server.Server, which owns the socket; disconnect() runs it at most once.
@@ -207,15 +206,6 @@ public class MapleClient {
 
     public void setCheckedName(String checkedName) {
         this.checkedName = checkedName;
-    }
-
-    /** Channel server: whether PLAYER_LOGGEDIN opens a field session (classic.channel.field.response). */
-    public boolean isFieldEntryEnabled() {
-        return fieldEntryEnabled;
-    }
-
-    public void setFieldEntryEnabled(boolean enabled) {
-        this.fieldEntryEnabled = enabled;
     }
 
     /** Channel server: the field session of the logged-in character, or null. */

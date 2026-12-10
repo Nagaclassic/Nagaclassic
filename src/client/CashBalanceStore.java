@@ -54,7 +54,7 @@ public final class CashBalanceStore {
         if (connection.getAutoCommit() || amount <= 0) {
             throw new IllegalArgumentException("An explicit transaction and a positive NX grant are required");
         }
-        GameRuntimeStore.lockGm(connection, accountId);
+        StatStore.lockGm(connection, accountId);
         int total = Math.addExact(nx(connection, accountId, true), amount);
         try (PreparedStatement statement = connection.prepareStatement("UPDATE accounts SET nxCredit=? WHERE id=?")) {
             statement.setInt(1, total);

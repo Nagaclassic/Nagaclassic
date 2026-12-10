@@ -2,7 +2,7 @@
 package net.server.channel.handlers;
 
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.SkillStore;
 import client.MapleCharacter;
 import client.MapleClient;
 import net.AbstractMaplePacketHandler;
@@ -29,9 +29,9 @@ public final class DistributeSPHandler extends AbstractMaplePacketHandler {
                 int amount = slea.readInt();
                 MapleCharacter chr = c.getPlayer();
                 CharacterStore.Stored character = chr.getRecord();
-                GameRuntimeStore.SkillAllocation learned = null;
+                SkillStore.SkillAllocation learned = null;
                 try {
-                    learned = GameRuntimeStore.spendSkillPoints(character.accountId, character.id, skillId, amount);
+                    learned = SkillStore.spendSkillPoints(character.accountId, character.id, skillId, amount);
                 } catch (IllegalArgumentException denied) {
                     // Even a declined allocation releases the client's request latch.
                 }

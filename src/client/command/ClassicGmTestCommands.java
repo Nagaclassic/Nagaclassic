@@ -1,8 +1,10 @@
 // Credits: NagasakiGG
 package client.command;
 
+import constants.ItemConstants;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.EquipmentStore;
+import client.StatStore;
 import client.MapleClient;
 import client.inventory.ClassicEquipment;
 import client.inventory.ItemStore;
@@ -115,7 +117,7 @@ public final class ClassicGmTestCommands {
             return;
         }
         CharacterStore.Stored character = c.getPlayer().getRecord();
-        if (itemId / 1000000 == 1) {
+        if (ItemConstants.isEquip(itemId)) {
             int slot;
             try {
                 slot = ClassicEquipment.slotFor(itemId);
@@ -126,11 +128,11 @@ public final class ClassicGmTestCommands {
             }
             int given = 0;
             for (; given < Math.min(count, MAX_EQUIPMENT); given++) {
-                GameRuntimeStore.Item item;
+                EquipmentStore.Item item;
                 try {
-                    item = GameRuntimeStore.giveEquipment(character.accountId, character.id, itemId, slot);
-                } catch (GameRuntimeStore.StoreException full) {
-                    if (full.reason != GameRuntimeStore.Failure.INVENTORY_FULL) {
+                    item = EquipmentStore.giveEquipment(character.accountId, character.id, itemId, slot);
+                } catch (StatStore.StoreException full) {
+                    if (full.reason != StatStore.Failure.INVENTORY_FULL) {
                         throw full;
                     }
                     break;

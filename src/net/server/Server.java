@@ -35,7 +35,6 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 import net.RecvOpcode;
-import net.SendOpcode;
 import net.codec.ClassicMode1Codec;
 import net.codec.ClassicSimpleCodec;
 import net.server.channel.ClassicGameSession;
@@ -87,12 +86,10 @@ public final class Server implements AutoCloseable {
     private static void start(String role) throws Exception {
         Properties config = ServerConstants.getServerConfig(role);
         try (Server server = new Server(config)) {
-            if ("local-experimental".equals(config.getProperty("classic.login.response")) || "authenticate-only".equals(config.getProperty("classic.channel.response"))) {
-                // Establish JDBC before accepting interactive requests.
-                try (java.sql.Connection connection = DatabaseConnection.getConnection()) {
-                    if (!connection.isValid(2)) {
-                        throw new IOException("Local database is unavailable");
-                    }
+            // Establish JDBC before accepting interactive requests.
+            try (java.sql.Connection connection = DatabaseConnection.getConnection()) {
+                if (!connection.isValid(2)) {
+                    throw new IOException("Local database is unavailable");
                 }
             }
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -141,18 +138,24 @@ public final class Server implements AutoCloseable {
         }
     }
 
-    public static final int LOCAL_CHARACTER_SELECT = RecvOpcode.CHAR_SELECT.getValue();
-    private final Properties config;
-    private final String profile, handshakeMode;
+    /** The two listeners: login (alternate hello, startup, login and character select) and channel (game). */
+    public enum Role {
+        LOGIN, CHANNEL;
+
+        public static Role of(String name) {
+            for (Role role : values()) {
+                if (role.name().equalsIgnoreCase(name)) {
+                    return role;
+                }
+            }
+            throw new IllegalArgumentException("Unknown server role: " + name + "; use login or channel");
+        }
+    }
+
+    private final Role role;
     private final int timeout, maxPacketBytes, heartbeatInterval;
-    private final boolean startupResponse;
     private final boolean packetDebug, packetCapture;
-    private final boolean localLoginMode;
-    private final boolean loginResponse;
     private final int localSelectPort;
-    private final boolean channelResponse;
-    private final boolean fieldResponse;
-    private final boolean logoutResponse;
     private final ServerSocket listener;
     private final ThreadPoolExecutor workers;
     private final Set<Socket> clients = Collections.newSetFromMap(new ConcurrentHashMap<Socket, Boolean>());
@@ -161,94 +164,26 @@ public final class Server implements AutoCloseable {
 
     public Server(Properties config) throws Exception {
         ServerConstants.load();
-        for (RecvOpcode opcode : RecvOpcode.values()) {
-            opcode.getValue();
-        }
-        for (SendOpcode opcode : SendOpcode.values()) {
-            opcode.getValue();
-        }
-        this.config = config;
-        profile = config.getProperty("protocol.profile", "classic-unverified");
-        if (!profile.equals("classic-unverified") && !profile.equals("classic-static-experimental") && !profile.equals("classic-alternate-experimental")) {
-            throw new IllegalArgumentException("Unknown protocol.profile");
-        }
-        handshakeMode = config.getProperty("classic.handshake.mode", "normal");
-        if (!handshakeMode.equals("normal") && !handshakeMode.equals("alternate")) {
-            throw new IllegalArgumentException("Unknown classic.handshake.mode");
-        }
-        if (profile.equals("classic-alternate-experimental") && !handshakeMode.equals("alternate")) {
-            throw new IllegalArgumentException("Alternate profile requires explicit alternate handshake mode");
-        }
-        String response = config.getProperty("classic.startup.response", "none");
-        if (!response.equals("none") && !response.equals("no-update")) {
-            throw new IllegalArgumentException("Unknown classic.startup.response");
-        }
-        startupResponse = response.equals("no-update");
+        role = Role.of(config.getProperty("role"));
         String debug = config.getProperty("packet.debug", "false");
         if (!debug.equals("true") && !debug.equals("false")) {
             throw new IllegalArgumentException("packet.debug must be true or false");
         }
         packetDebug = Boolean.parseBoolean(debug);
         packetCapture = DebuggOptions.PACKET_CAPTURE;
-        String loginMode = config.getProperty("classic.login.mode", "unchanged");
-        if (!loginMode.equals("unchanged") && !loginMode.equals("local")) {
-            throw new IllegalArgumentException("Unknown classic.login.mode");
-        }
-        localLoginMode = loginMode.equals("local");
-        String auth = config.getProperty("classic.login.response", "none");
-        if (!auth.equals("none") && !auth.equals("local-experimental")) {
-            throw new IllegalArgumentException("Unknown classic.login.response");
-        }
-        loginResponse = auth.equals("local-experimental");
-        if (loginResponse && !localLoginMode) {
-            throw new IllegalArgumentException("Login responses require native local mode");
-        }
-        String channel = config.getProperty("classic.channel.response", "none");
-        if (!channel.equals("none") && !channel.equals("authenticate-only")) {
-            throw new IllegalArgumentException("Unknown classic.channel.response");
-        }
-        channelResponse = channel.equals("authenticate-only");
-        String field = config.getProperty("classic.channel.field.response", "none");
-        if (!field.equals("none") && !field.equals("basic-experimental")) {
-            throw new IllegalArgumentException("Unknown classic.channel.field.response");
-        }
-        fieldResponse = field.equals("basic-experimental");
-        if (fieldResponse && !channelResponse) {
-            throw new IllegalArgumentException("Field response requires authenticated channel mode");
-        }
-        String logout = config.getProperty("classic.channel.logout.response", "none");
-        if (!logout.equals("none") && !logout.equals("return-to-login-experimental")) {
-            throw new IllegalArgumentException("Unknown classic.channel.logout.response");
-        }
-        logoutResponse = logout.equals("return-to-login-experimental");
-        if (logoutResponse && !fieldResponse) {
-            throw new IllegalArgumentException("Logout response requires an authenticated field session");
-        }
-        if (channelResponse) {
-            ClassicMigration.requireLocalScope(config);
-            if (!profile.equals("classic-static-experimental") || !handshakeMode.equals("normal") || startupResponse || loginResponse || localLoginMode) {
-                throw new IllegalArgumentException("Channel authentication requires the observed normal hello without login" + " responses");
-            }
-        }
         heartbeatInterval = bounded(config, "classic.heartbeat.interval.ms", 0, 0, 60000);
         if (heartbeatInterval > 0 && heartbeatInterval < 100) {
             throw new IllegalArgumentException("Heartbeat interval must be zero or at least 100ms");
-        }
-        if (heartbeatInterval > 0 && !startupResponse && !channelResponse) {
-            throw new IllegalArgumentException("Heartbeat requires an observed startup or channel profile");
-        }
-        if (localLoginMode && !startupResponse) {
-            throw new IllegalArgumentException("Local login mode requires the observed startup profile");
-        }
-        if (startupResponse && (!profile.equals("classic-alternate-experimental") || !handshakeMode.equals("alternate") || bounded(config, "classic.version.flags", 1, 0, 65535) != 1 || bounded(config, "classic.connection.type.candidate", 1, 0, 255) != 1)) {
-            throw new IllegalArgumentException("Startup response requires the observed alternate mode-1 profile");
         }
         InetAddress bind = InetAddress.getByName(config.getProperty("bind", "127.0.0.1"));
         if (!bind.isLoopbackAddress()) {
             throw new IllegalArgumentException("Classic server must bind to loopback");
         }
         localSelectPort = bounded(config, "classic.local.select.channel.port", 0, 0, 65535);
-        if (localSelectPort != 0 && (!loginResponse || !"127.0.0.1".equals(bind.getHostAddress()))) {
+        if (role == Role.CHANNEL) {
+            ClassicMigration.requireLocalScope(bind);
+        }
+        if (localSelectPort != 0 && (role != Role.LOGIN || !"127.0.0.1".equals(bind.getHostAddress()))) {
             throw new IllegalArgumentException("Local character selection requires IPv4 loopback login");
         }
         int port = bounded(config, "port", 8484, 0, 65535);
@@ -276,11 +211,11 @@ public final class Server implements AutoCloseable {
     }
 
     public void run() throws IOException {
-        if (channelResponse) {
+        if (role == Role.CHANNEL) {
             // MoopleDEV loads its providers at start; the first login must not wait for the data.
             server.DataWarmup.run();
         }
-        System.out.println("Server listening on " + listener.getLocalSocketAddress() + " profile=" + profile);
+        System.out.println("Server listening on " + listener.getLocalSocketAddress() + " role=" + role);
         while (!listener.isClosed()) {
             try {
                 final Socket socket = listener.accept();
@@ -305,40 +240,29 @@ public final class Server implements AutoCloseable {
         Path rawPath = packetCapture ? captureDirectory.resolve(id + ".rx.bin") : null;
         Path txPath = packetCapture ? captureDirectory.resolve(id + ".tx.bin") : null;
         Path events = packetCapture ? captureDirectory.resolve(id + ".events.log") : null;
-        StringBuilder log = new StringBuilder("profile=" + profile + "\nstarted=" + Instant.now() + "\npeer=" + socket.getRemoteSocketAddress() + "\n");
+        StringBuilder log = new StringBuilder("role=" + role + "\nstarted=" + Instant.now() + "\npeer=" + socket.getRemoteSocketAddress() + "\n");
         try (Socket owned = socket;
             OutputStream raw = packetCapture ? Files.newOutputStream(rawPath) : null) {
             socket.setSoTimeout(timeout);
             InputStream in = socket.getInputStream();
-            if (profile.equals("classic-static-experimental") || profile.equals("classic-alternate-experimental")) {
-                byte[] receiveIv = new byte[4], sendIv = new byte[4];
-                SecureRandom rng = new SecureRandom();
-                rng.nextBytes(receiveIv);
-                rng.nextBytes(sendIv);
-                byte[] hello = PacketIO.classicExperimentalHello(bounded(config, "classic.version.flags", 1, 0, 65535), Long.parseLong(config.getProperty("classic.extra", "1")), config.getProperty("classic.subversion", "0"), receiveIv, sendIv, bounded(config, "classic.locale.candidate", 1, 0, 255), bounded(config, "classic.connection.type.candidate", 1, 0, 255));
-                if (handshakeMode.equals("alternate")) {
-                    hello = PacketIO.classicExperimentalAlternateHello(bounded(config, "classic.version.flags", 1, 0, 65535), Long.parseLong(config.getProperty("classic.extra", "1")), config.getProperty("classic.subversion", "0"), receiveIv, sendIv, bounded(config, "classic.locale.candidate", 1, 0, 255), bounded(config, "classic.connection.type.candidate", 1, 0, 255), Long.parseLong(config.getProperty("classic.alternate.minimum.version", "100")), Long.parseLong(config.getProperty("classic.alternate.maximum.version", "100")), Long.parseLong(config.getProperty("classic.alternate.temporary.version", "100")), bounded(config, "classic.alternate.unused.flag", 0, 0, 255), bounded(config, "classic.alternate.app.setting.candidate", 0, 0, 255));
-                }
-                if (packetCapture) Files.write(txPath, hello);
-                socket.getOutputStream().write(hello);
-                socket.getOutputStream().flush();
-                log.append("hello_sent=true\n");
-                log.append("handshake_mode=").append(handshakeMode).append('\n');
-                if (startupResponse) {
-                    serveClassicStartup(socket, in, raw, txPath, receiveIv, sendIv, log, events);
-                    return;
-                }
-                if (channelResponse) {
-                    serveClassicChannel(socket, in, raw, txPath, receiveIv, sendIv, log, events);
-                    return;
-                }
-            }
-            // Maple handshakes are usually server-first; passive silence is intentional until
-            // verified.
-            byte[] bytes = new byte[4096];
-            int n;
-            while ((n = in.read(bytes)) >= 0) {
-                if (raw != null) raw.write(bytes, 0, n);
+            byte[] receiveIv = new byte[4], sendIv = new byte[4];
+            SecureRandom rng = new SecureRandom();
+            rng.nextBytes(receiveIv);
+            rng.nextBytes(sendIv);
+            byte[] hello = role == Role.LOGIN
+                    ? PacketIO.classicExperimentalAlternateHello(DebuggOptions.HELLO_VERSION_FLAGS, DebuggOptions.HELLO_EXTRA, DebuggOptions.SUBVERSION, receiveIv, sendIv,
+                            ServerConstants.LOCALE, DebuggOptions.CONNECTION_TYPE, ServerConstants.VERSION, ServerConstants.VERSION, ServerConstants.VERSION,
+                            DebuggOptions.ALTERNATE_UNUSED_FLAG, DebuggOptions.ALTERNATE_APP_SETTING)
+                    : PacketIO.classicExperimentalHello(DebuggOptions.HELLO_VERSION_FLAGS, DebuggOptions.HELLO_EXTRA, DebuggOptions.SUBVERSION, receiveIv, sendIv,
+                            ServerConstants.LOCALE, DebuggOptions.CONNECTION_TYPE);
+            if (packetCapture) Files.write(txPath, hello);
+            socket.getOutputStream().write(hello);
+            socket.getOutputStream().flush();
+            log.append("hello_sent=true\n");
+            if (role == Role.LOGIN) {
+                serveClassicStartup(socket, in, raw, txPath, receiveIv, sendIv, log, events);
+            } else {
+                serveClassicChannel(socket, in, raw, txPath, receiveIv, sendIv, log, events);
             }
         } catch (SocketTimeoutException e) {
             log.append("ended=read_timeout\n");
@@ -376,7 +300,6 @@ public final class Server implements AutoCloseable {
         final ClassicTransmit outgoing = new ClassicTransmit(socket, txPath, clientReceiveIv, log, events);
         // One listener serves every channel; the bound channel is set by PLAYER_LOGGEDIN.
         final MapleClient client = new MapleClient(outgoing::send, message -> recordPacket(log, events, message), 0, -1, 0);
-        client.setFieldEntryEnabled(fieldResponse);
         client.setRemoteAddress(socket.getInetAddress().getHostAddress());
         // MapleClient.disconnect (autoban): closing the socket ends the read below; finally cleans up.
         client.setDisconnector(() -> {
@@ -412,7 +335,7 @@ public final class Server implements AutoCloseable {
                     } else if (client.isLoggedIn() && opcode != RecvOpcode.CHANNEL_STARTUP.getValue()) {
                         ClassicGameSession game = client.getGameSession();
                         boolean handled = false;
-                        if (game != null && logoutResponse && opcode == RecvOpcode.LOGOUT_REQUEST.getValue()) {
+                        if (game != null && opcode == RecvOpcode.LOGOUT_REQUEST.getValue()) {
                             handled = true;
                             if (length != 2) {
                                 recordPacket(log, events, "channel_logout_rejected=unexpected_length");
@@ -458,16 +381,14 @@ public final class Server implements AutoCloseable {
     }
 
     /**
-     * Observed C2S 0xA1 request and recovered S2C 0x31 zero/no-data completion. Also supports
-     * opt-in experimental DB login responses and world advertisement.
+     * Login connection: STARTUP_UPDATE_CHECK is answered with the zero/no-data completion and the local
+     * login mode; login, world list and character select run through the login handlers.
      */
     private void serveClassicStartup(Socket socket, InputStream in, OutputStream raw, Path txPath, byte[] clientSendIv, byte[] clientReceiveIv, StringBuilder log, Path events) throws Exception {
         boolean replied = false;
         final ClassicTransmit outgoing = new ClassicTransmit(socket, txPath, clientReceiveIv, log, events);
-        MapleClient login = loginResponse ? new MapleClient(outgoing::send, message -> recordPacket(log, events, message), -1, -1, localSelectPort) : null;
-        if (login != null) {
-            login.setRemoteAddress(socket.getInetAddress().getHostAddress());
-        }
+        MapleClient login = new MapleClient(outgoing::send, message -> recordPacket(log, events, message), -1, -1, localSelectPort);
+        login.setRemoteAddress(socket.getInetAddress().getHostAddress());
         MapleServerHandler handler = new MapleServerHandler();
         ScheduledExecutorService heartbeat = null;
         try {
@@ -477,9 +398,7 @@ public final class Server implements AutoCloseable {
                 int length = plain.length;
                 int opcode = PacketIO.u16(plain, 0);
                 recordPacket(log, events, String.format("classic_client_opcode=0x%04x length=%d", opcode, length));
-                if (login != null) {
-                    handler.messageReceived(login, plain);
-                }
+                handler.messageReceived(login, plain);
                 if (opcode == RecvOpcode.STARTUP_UPDATE_CHECK.getValue() && !replied) {
                     if (length != 6) {
                         throw new IOException("Unexpected startup request size");
@@ -487,13 +406,9 @@ public final class Server implements AutoCloseable {
                     // RVA1677810: signed-varint zero branch completes startup with no data chunks.
                     outgoing.send(LoginPackets.startupUpdateComplete(), "startup_no_update");
                     replied = true;
-                    if (login != null) {
-                        login.setStartupComplete(true);
-                    }
-                    if (localLoginMode) {
-                        // Socket dispatcher 1667BC0 -> 166CB80: selects the client's existing credential path.
-                        outgoing.send(LoginPackets.localLoginMode(), "local_login_mode");
-                    }
+                    login.setStartupComplete(true);
+                    // Socket dispatcher 1667BC0 -> 166CB80: selects the client's existing credential path.
+                    outgoing.send(LoginPackets.localLoginMode(), "local_login_mode");
                     if (heartbeatInterval > 0) {
                         heartbeat = startHeartbeat(socket, outgoing, "classic-heartbeat", "heartbeat", log);
                     }
@@ -580,7 +495,7 @@ public final class Server implements AutoCloseable {
             // Native16650F0 selects receive-mode2 for the normal channel
             // socket, mode1 for the alternate login socket. Client-to-server
             // traffic remains AES in both observed paths.
-            byte[] frame = channelResponse ? ClassicSimpleCodec.encodeFrame(plain, iv, ServerConstants.SEND_HEADER_VERSION) : ClassicMode1Codec.encodeFrame(plain, iv, ServerConstants.SEND_HEADER_VERSION);
+            byte[] frame = role == Role.CHANNEL ? ClassicSimpleCodec.encodeFrame(plain, iv, ServerConstants.SEND_HEADER_VERSION) : ClassicMode1Codec.encodeFrame(plain, iv, ServerConstants.SEND_HEADER_VERSION);
             if (frame.length > maxPacketBytes) throw new IOException("Outgoing frame exceeds max.packet.bytes");
             if (packetCapture) Files.write(tx, frame, StandardOpenOption.APPEND);
             socket.getOutputStream().write(frame);

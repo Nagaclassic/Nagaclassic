@@ -1,8 +1,11 @@
 // Credits: NagasakiGG
 package net.server.channel;
 
+import constants.ItemConstants;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.EquipmentStore;
+import client.MesoStore;
+import client.SkillStore;
 import client.inventory.ClassicEquipment;
 import client.inventory.ItemStore;
 import java.sql.Connection;
@@ -76,7 +79,7 @@ public final class MapleAdminTestItems {
         try {
             DatabaseConnection.runTransaction(connection -> {
                 for (int[] item : set.items) {
-                    if (item[0] / 1000000 != 1) {
+                    if (!ItemConstants.isEquip(item[0])) {
                         changes.addAll(ItemStore.add(connection, character.accountId, character.id, item[0], item[1], MapleInventoryManipulator.RULES));
                     }
                 }
@@ -86,8 +89,8 @@ public final class MapleAdminTestItems {
         }
         MapleInventoryManipulator.announceChanges(session.getPlayer().getClient(), changes);
         for (int[] item : set.items) {
-            if (item[0] / 1000000 == 1) {
-                GameRuntimeStore.Item given = GameRuntimeStore.giveEquipment(character.accountId, character.id, item[0], ClassicEquipment.slotFor(item[0]));
+            if (ItemConstants.isEquip(item[0])) {
+                EquipmentStore.Item given = EquipmentStore.giveEquipment(character.accountId, character.id, item[0], ClassicEquipment.slotFor(item[0]));
                 // INVENTORY_CHANGED operation 0 per piece, as for crafted or picked-up equipment.
                 session.getSend().packet(tools.packets.InventoryPackets.equipmentAdded(given.bagSlot, item[0]), "local_admin_equipment");
             }
@@ -103,7 +106,7 @@ public final class MapleAdminTestItems {
             for (int profession = 0; profession < 6; profession++) {
                 int skill = CraftingFactory.professionSkill(profession);
                 int value = level == 0 ? 0 : CraftingFactory.pack(level, 0);
-                GameRuntimeStore.setSkillValue(connection, character.id, skill, value);
+                SkillStore.setSkillValue(connection, character.id, skill, value);
                 values.put(skill, value);
             }
         });
@@ -114,7 +117,7 @@ public final class MapleAdminTestItems {
     static long meso(ClassicGameSession session, long amount) throws Exception {
         CharacterStore.Stored character = session.currentCharacter();
         Long meso = DatabaseConnection.inOptionalTransaction(connection -> {
-            long updated = GameRuntimeStore.gainMeso(connection, character.id, amount);
+            long updated = MesoStore.gainMeso(connection, character.id, amount);
             return updated < 0 ? null : updated;
         });
         if (meso == null) {

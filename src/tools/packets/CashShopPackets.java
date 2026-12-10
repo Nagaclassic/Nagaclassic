@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package tools.packets;
 
+import constants.ItemConstants;
 import client.CashShopStore;
 import client.CharacterStore;
 import constants.ServerConstants;
@@ -77,8 +78,8 @@ public final class CashShopPackets {
 
     /** MoopleDEV addCashItemInformation: a cash item as typed item (equipment, bundle or pet). */
     public static void addCashItemInformation(PacketWriter packet, CashShopStore.Item item) throws IOException {
-        int category = item.itemId / 10000;
-        int type = category == 500 ? 3 : item.itemId / 1000000 == 1 ? 1 : 2;
+        int category = ItemConstants.category(item.itemId);
+        int type = category == 500 ? 3 : ItemConstants.isEquip(item.itemId) ? 1 : 2;
         long time = CashShop.expiry(item.expiresMs);
         // Native 352AF0 common header with a cash serial.
         packet.u8(type).u32(item.itemId).u8(1).u64(item.id).u64(time).u32(0xffffffffL).u8(0);

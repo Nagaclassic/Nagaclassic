@@ -146,7 +146,7 @@ public final class SkillFactory {
         for (int job : ClassicJobs.available().keySet()) {
             if (ClassicJobs.hasSkillData(job)) {
                 loaded.skills.forEach((id, skill) -> {
-                    if (id / 10000 == job && !skill.invisible) ranks.put(id, skill.maximum);
+                    if (ClassicJobs.skillBook(id) == job && !skill.invisible) ranks.put(id, skill.maximum);
                 });
             } else if (job == ClassicJobs.GAME_MASTER) {
                 addGameMasterRanks(ranks);
@@ -166,7 +166,7 @@ public final class SkillFactory {
         MapleData strings = MapleDataProviderFactory.getImage("String.wz", "Skill.img");
         for (MapleData entry : strings.getChildren()) {
             String id = entry.getName();
-            if (!id.matches("[0-9]{1,8}") || Integer.parseInt(id) / 10000 != ClassicJobs.GAME_MASTER) {
+            if (!id.matches("[0-9]{1,8}") || ClassicJobs.skillBook(Integer.parseInt(id)) != ClassicJobs.GAME_MASTER) {
                 continue;
             }
             int maximum = 0;
@@ -220,7 +220,7 @@ public final class SkillFactory {
                 String id = entry.getName();
                 if (!id.matches("[0-9]{1,8}")) continue;
                 int skillId = Integer.parseInt(id);
-                if (skillId / 10000 != book) diagnostics.add(skillId + ": listed in book " + book);
+                if (ClassicJobs.skillBook(skillId) != book) diagnostics.add(skillId + ": listed in book " + book);
                 MapleData extra = MapleDataTool.child(entry, "extraSkillInfo");
                 if (extra != null) {
                     for (MapleData info : extra.getChildren()) {

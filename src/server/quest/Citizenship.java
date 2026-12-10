@@ -1,7 +1,7 @@
 // Credits: NagasakiGG
 package server.quest;
 
-import client.GameRuntimeStore;
+import client.MesoStore;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -443,7 +443,7 @@ public final class Citizenship {
         } else if (contractType == NpcPackets.CITIZENSHIP_TRANSFER) {
             int oldTown = current.activeTown();
             if (level >= MIN_JOIN_LEVEL && oldTown != 0 && oldTown != town && current.state(town) == 0) {
-                meso = GameRuntimeStore.gainMeso(connection, characterId, -TRANSFER_FEE_MESOS);
+                meso = MesoStore.gainMeso(connection, characterId, -TRANSFER_FEE_MESOS);
                 if (meso >= 0) {
                     nextGrade = 1;
                     State frozen = current.withTown(oldTown, 2, current.grade(oldTown), current.contribution(oldTown));

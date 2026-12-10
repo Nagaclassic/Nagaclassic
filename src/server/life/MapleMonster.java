@@ -19,7 +19,8 @@ import java.util.ArrayList;
 
 import java.math.BigInteger;
 
-import client.GameRuntimeStore;
+import client.ProgressionStore;
+import client.StatStore;
 import constants.ServerConstants;
 import java.awt.Point;
 import java.sql.Connection;
@@ -265,12 +266,12 @@ public final class MapleMonster implements MapleMapObject {
 
     /** What a kill gave the character: new stats, EXP and quest kill progress. */
     public static final class ExpReward {
-        public final GameRuntimeStore.Snapshot state;
+        public final StatStore.Snapshot state;
         public final long experience;
         public final int levelsGained;
         public final List<ClassicQuests.Progress> quests;
 
-        private ExpReward(GameRuntimeStore.Snapshot state, long experience, int previousLevel, List<ClassicQuests.Progress> quests) {
+        private ExpReward(StatStore.Snapshot state, long experience, int previousLevel, List<ClassicQuests.Progress> quests) {
             this.state = state;
             this.experience = experience;
             this.levelsGained = state.level - previousLevel;
@@ -371,9 +372,9 @@ public final class MapleMonster implements MapleMapObject {
                     previousLevel = row.getInt(1);
                 }
             }
-            GameRuntimeStore.addExperience(connection, characterId, experience);
+            ProgressionStore.addExperience(connection, characterId, experience);
             List<ClassicQuests.Progress> quests = ClassicQuests.monsterKilled(connection, characterId, templateId);
-            GameRuntimeStore.Snapshot state = GameRuntimeStore.read(connection, characterId);
+            StatStore.Snapshot state = StatStore.read(connection, characterId);
             if (state == null) throw new SQLException("Monster reward character disappeared");
             connection.releaseSavepoint(reward);
             return new ExpReward(state, experience, previousLevel, quests);

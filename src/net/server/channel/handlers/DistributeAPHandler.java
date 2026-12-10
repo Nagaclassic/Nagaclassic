@@ -1,7 +1,8 @@
 // Credits: NagasakiGG
 package net.server.channel.handlers;
 
-import client.GameRuntimeStore;
+import client.ProgressionStore;
+import client.StatStore;
 import client.MapleCharacter;
 import client.MapleClient;
 import java.io.IOException;
@@ -46,15 +47,15 @@ public final class DistributeAPHandler extends AbstractMaplePacketHandler {
                 throw new IOException("Invalid number of ability allocations");
             }
             requireAvailable(slea, pairs * (automatic ? 8 : 4));
-            Map<GameRuntimeStore.Column, Integer> requested = new EnumMap<>(GameRuntimeStore.Column.class);
+            Map<StatStore.Column, Integer> requested = new EnumMap<>(StatStore.Column.class);
             for (int i = 0; i < pairs; i++) {
                 int mask = slea.readInt();
                 int count = automatic ? slea.readInt() : 1;
-                GameRuntimeStore.Column column = column(mask);
+                StatStore.Column column = column(mask);
                 // Maximum HP and MP change together with the current value.
-                if (column == GameRuntimeStore.Column.HP) {
+                if (column == StatStore.Column.HP) {
                     mask = 0xc00;
-                } else if (column == GameRuntimeStore.Column.MP) {
+                } else if (column == StatStore.Column.MP) {
                     mask = 0x3000;
                 }
                 if (count == 0 && automatic) {
@@ -66,7 +67,7 @@ public final class DistributeAPHandler extends AbstractMaplePacketHandler {
                 changed |= mask;
             }
             if (!requested.isEmpty()) {
-                GameRuntimeStore.spendAbilityPoints(chr.getRecord().accountId, chr.getRecord().id, requested);
+                ProgressionStore.spendAbilityPoints(chr.getRecord().accountId, chr.getRecord().id, requested);
                 chr.reloadRecord();
             }
         } catch (IOException | IllegalArgumentException | SQLException rejected) {
@@ -78,20 +79,20 @@ public final class DistributeAPHandler extends AbstractMaplePacketHandler {
     }
 
     /** The stat of a client mask (MoopleDEV addStat); HP and MP name the maximum. */
-    private static GameRuntimeStore.Column column(int mask) throws IOException {
+    private static StatStore.Column column(int mask) throws IOException {
         switch (mask) {
             case 0x40:
-                return GameRuntimeStore.Column.STR;
+                return StatStore.Column.STR;
             case 0x80:
-                return GameRuntimeStore.Column.DEX;
+                return StatStore.Column.DEX;
             case 0x100:
-                return GameRuntimeStore.Column.INT;
+                return StatStore.Column.INT;
             case 0x200:
-                return GameRuntimeStore.Column.LUK;
+                return StatStore.Column.LUK;
             case 0x800:
-                return GameRuntimeStore.Column.HP;
+                return StatStore.Column.HP;
             case 0x2000:
-                return GameRuntimeStore.Column.MP;
+                return StatStore.Column.MP;
             default:
                 throw new IOException("Unknown ability stat");
         }

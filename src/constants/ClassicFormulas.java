@@ -26,11 +26,7 @@ public final class ClassicFormulas {
     public static final long RESPAWN_TICK_MS = 7560L;
     public static final long WAVE_COOLDOWN_MS = 5000L;
 
-    /** Pickup box around the character in pixels (MeowDB Atk Spd & Movement). */
-    public static final int PICKUP_LEFT = 25, PICKUP_RIGHT = 25, PICKUP_UP = 60, PICKUP_DOWN = 30;
-
-    /** Base critical hit parameters before gear and passives (MeowDB Dealing Damage). */
-    public static final double BASE_CRIT_RATE = 0.05;
+    /** Base critical damage bonus before passives (MeowDB Dealing Damage); the client rolls the crit itself. */
     public static final double BASE_CRIT_DAMAGE = 0.20;
 
     /** Weapon action categories for physical multiplier lookup. */

@@ -126,7 +126,7 @@ public final class ClassicRoger {
             if (use.executeUpdate() != 1) return false;
         }
         // Capped at the current maximum (passive bonuses included), like every recovery.
-        client.GameRuntimeStore.heal(connection, characterId, healing, 0);
+        client.VitalsStore.heal(connection, characterId, healing, 0);
         return true;
     }
 }

@@ -1,8 +1,9 @@
 // Credits: NagasakiGG
 package net.server.channel.handlers;
 
+import constants.ItemConstants;
 import client.CharacterStore;
-import client.GameRuntimeStore;
+import client.MesoStore;
 import client.MapleCharacter;
 import client.MapleClient;
 import client.autoban.AutobanFactory;
@@ -144,7 +145,7 @@ public final class ItemPickupHandler extends net.AbstractMaplePacketHandler {
             try (java.sql.Connection connection = tools.DatabaseConnection.getConnection()) {
                 connection.setAutoCommit(false);
                 try {
-                    if (item.itemId / 1000000 == 1) {
+                    if (ItemConstants.isEquip(item.itemId)) {
                         // Equipment: the first free bag slot, WZ base stats (as the GM item grant).
                         int slot = client.inventory.InventoryStore.firstFreeBag(client.inventory.InventoryStore.equipment(connection, character.id, true));
                         if (slot == 0) {
@@ -159,7 +160,7 @@ public final class ItemPickupHandler extends net.AbstractMaplePacketHandler {
                         return true;
                     }
                     if (item.isMeso()) {
-                        long total = GameRuntimeStore.gainMeso(connection, character.id, item.quantity);
+                        long total = MesoStore.gainMeso(connection, character.id, item.quantity);
                         if (total < 0) {
                             connection.rollback();
                             return false;

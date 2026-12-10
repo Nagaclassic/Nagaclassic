@@ -181,6 +181,11 @@ public final class AbstractScriptManager {
         return value;
     }
 
+    /** A map ID argument of a script call. */
+    public static long mapId(Object[] args, int index) {
+        return number(args, index, 0, server.maps.ClassicMaps.NO_MAP);
+    }
+
     public static long number(Object[] args, int index, long minimum, long maximum) {
         if (index >= args.length || !(args[index] instanceof Number)) {
             throw new IllegalArgumentException("Expected script number");

@@ -73,7 +73,7 @@ public final class MapleQuestRequirement {
                     if (server.CraftingFactory.profession(skillId) < 0) {
                         return false;
                     }
-                    int level = server.CraftingFactory.level(client.GameRuntimeStore.skillValue(connection, character.id, skillId));
+                    int level = server.CraftingFactory.level(client.SkillStore.skillValue(connection, character.id, skillId));
                     int needed = MapleDataTool.getValueInt(skill, "level", 0);
                     boolean orHigher = "or higher".equals(MapleDataTool.getValueText(skill, "levelCondition", ""));
                     if ((MapleDataTool.getValueInt(skill, "acquire", 0) == 1 && level == 0) || (needed > 0 && (orHigher ? level < needed : level != needed))) {

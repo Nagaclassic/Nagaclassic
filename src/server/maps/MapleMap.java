@@ -21,6 +21,7 @@
 */
 package server.maps;
 
+import constants.ItemConstants;
 import client.MapleCharacter;
 import client.inventory.ItemStore;
 import constants.ServerConstants;
@@ -920,7 +921,7 @@ public class MapleMap {
 
     /** Equipment the client can receive: a supported slot whose Character.wz item exists and is not cash. */
     private static boolean droppableEquipment(int itemId) {
-        if (itemId / 1000000 != 1) return false;
+        if (!ItemConstants.isEquip(itemId)) return false;
         try {
             client.inventory.ClassicEquipment.encode(client.inventory.ClassicEquipment.slotFor(itemId), itemId);
             return true;

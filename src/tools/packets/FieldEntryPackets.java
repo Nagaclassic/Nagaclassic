@@ -3,7 +3,9 @@ package tools.packets;
 import client.CashShopStore;
 import client.CharacterStore;
 import client.ClassicCharacterRecord;
-import client.GameRuntimeStore;
+import client.EquipmentStore;
+import client.MesoStore;
+import client.SkillStore;
 import client.inventory.ClassicEquipment;
 import client.inventory.ItemStore;
 import client.inventory.MapleInventoryType;
@@ -45,11 +47,11 @@ public final class FieldEntryPackets {
             }
             flags = client.inventory.InventoryStore.flags(connection, character.id);
         }
-        return fullData(record, character.equipment, GameRuntimeStore.listEquipment(character.id), CashShopStore.CASH_BAG_CAPACITY, GameRuntimeStore.listSkills(character.id), CashShopStore.bag(character), roger == ClassicRoger.State.HAS_APPLE, stacks, GameRuntimeStore.meso(character.id), questRecords, flags);
+        return fullData(record, character.equipment, EquipmentStore.listEquipment(character.id), CashShopStore.CASH_BAG_CAPACITY, SkillStore.listSkills(character.id), CashShopStore.bag(character), roger == ClassicRoger.State.HAS_APPLE, stacks, MesoStore.meso(character.id), questRecords, flags);
     }
 
     /** flags: item flag bytes of ordinary equipment by position (worn negative, bag positive). */
-    static byte[] fullData(byte[] record, Map<Integer, Integer> equipment, List<GameRuntimeStore.Item> bag, int capacity, Map<Integer, Integer> skills, List<CashShopStore.BagItem> cashBag, boolean rogerApple, List<ItemStore.Stack> stacks, long meso,
+    static byte[] fullData(byte[] record, Map<Integer, Integer> equipment, List<EquipmentStore.Item> bag, int capacity, Map<Integer, Integer> skills, List<CashShopStore.BagItem> cashBag, boolean rogerApple, List<ItemStore.Stack> stacks, long meso,
             Map<Integer, String> questRecords, Map<Integer, Integer> flags) throws IOException {
         if (record == null || record.length < 108) {
             throw new IllegalArgumentException("Base stats record is truncated");
@@ -99,7 +101,7 @@ public final class FieldEntryPackets {
                 w.raw(item);
             }
             w.u16(0);
-            for (GameRuntimeStore.Item entry : bag) {
+            for (EquipmentStore.Item entry : bag) {
                 if (entry.bagSlot < 1 || entry.bagSlot > capacity) {
                     throw new IOException("Equipment bag position outside capacity");
                 }
@@ -157,7 +159,7 @@ public final class FieldEntryPackets {
             // master levels.
             w.u8(1).u16(skills.size());
             for (Map.Entry<Integer, Integer> skill : new TreeMap<>(skills).entrySet()) {
-                w.u32(skill.getKey()).u32(skill.getValue()).u64(GameRuntimeStore.PERMANENT_SKILL_TIME);
+                w.u32(skill.getKey()).u32(skill.getValue()).u64(SkillStore.PERMANENT_SKILL_TIME);
             }
         }
         if (!questRecords.isEmpty()) {

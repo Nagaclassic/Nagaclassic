@@ -1,6 +1,8 @@
 // Credits: NagasakiGG
 package net.server.channel.handlers;
 
+import constants.ClassicJobs;
+import constants.ItemConstants;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -193,7 +195,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
         String ids = "skill=" + attack.skillId + " level=" + attack.skillLevel;
         if (AutobanFactory.isForbiddenGmSkill(chr, attack.skillId) && AutobanFactory.GM_SKILL.isEnabled()) {
             found.add(AutobanManager.Evidence.of(AutobanFactory.GM_SKILL, chr, ids, "gm=false targets=" + attack.targets.size(),
-                    "book=" + AutobanFactory.GM_SKILL_BOOK + " requires gm", AutobanFactory.GM_SKILL.rejects(chr)));
+                    "book=" + constants.ClassicJobs.GAME_MASTER + " requires gm", AutobanFactory.GM_SKILL.rejects(chr)));
         }
         if (effect == null) return found;
         if (effect.has("mobCount") && attack.targets.size() > effect.getMobCount() && AutobanFactory.MOB_COUNT.isEnabled()) {
@@ -228,7 +230,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
     static server.MapleStatEffect.Projectile projectile(MapleCharacter chr, Attack attack, AttackSkill skill) {
         server.MapleStatEffect effect = skill.effect;
         Integer weapon = chr.getRecord().equipment.get(WEAPON);
-        int weaponType = weapon == null ? 0 : weapon / 10000;
+        int weaponType = weapon == null ? 0 : ItemConstants.category(weapon);
         if (weaponType != 145 && weaponType != 146 && weaponType != 147) return null;
         if (chr.getBuffedValue(client.TemporaryStat.SOUL_ARROW) != null || (effect != null && effect.getMoneyCon() > 0)
                 || (skill.skill != null && "1".equals(skill.skill.getProperties().get("noBulletConsume")))) {
@@ -237,7 +239,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
         int quantity = effect == null ? 1 : effect.getBulletConsume() > 0 ? effect.getBulletConsume() : Math.max(1, effect.getBulletCount());
         if (chr.getBuffedValue(client.TemporaryStat.SHADOW_PARTNER) != null) quantity *= 2;
         long item = attack.bulletItemId;
-        boolean fits = attack.bulletSlot > 0 && (weaponType == 145 ? item / 1000 == 2060 : weaponType == 146 ? item / 1000 == 2061 : item / 10000 == 207);
+        boolean fits = attack.bulletSlot > 0 && (weaponType == 145 ? item / 1000 == 2060 : weaponType == 146 ? item / 1000 == 2061 : ItemConstants.isThrowingStar((int) item));
         return new server.MapleStatEffect.Projectile(attack.bulletSlot, fits ? (int) item : 0, quantity);
     }
 
@@ -268,7 +270,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
                 if (refusal == null) {
                     server.MapleStatEffect.Cost cost = server.MapleStatEffect.payCost(chr, effect, projectile, false);
                     if (cost == server.MapleStatEffect.Cost.CANNOT_PAY && effect != null && AutobanFactory.MPCON.isEnabled()) {
-                        client.GameRuntimeStore.Snapshot state = client.GameRuntimeStore.read(chr.getId());
+                        client.StatStore.Snapshot state = client.StatStore.read(chr.getId());
                         if (state.mp < effect.getMpCon() || state.hp <= effect.getHpCon()) {
                             found.add(AutobanManager.Evidence.of(AutobanFactory.MPCON, chr,
                                     "skill=" + attack.skillId + " level=" + effect.getLevel(), "hp=" + state.hp + " mp=" + state.mp,
@@ -346,7 +348,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
 
     /** The learned level of a passive, or null. */
     private static server.MapleStatEffect passive(MapleCharacter chr, int skillId) throws Exception {
-        client.Skill skill = constants.ClassicJobs.matchesSkillLineage(chr.getJob(), skillId / 10000) ? client.SkillFactory.getSkill(skillId) : null;
+        client.Skill skill = constants.ClassicJobs.matchesSkillLineage(chr.getJob(), ClassicJobs.skillBook(skillId)) ? client.SkillFactory.getSkill(skillId) : null;
         return skill == null ? null : skill.getEffect(chr.getSkillLevel(skillId));
     }
 
@@ -361,7 +363,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
         if (effect != null && alive) applyStatus(map, chr, target.objectId, effect, skill.skill.getProperties().get("elemAttr"));
         if (alive) applyDot(map, chr, effect, target, result, skill.skill == null ? null : skill.skill.getProperties().get("elemAttr"));
         Integer weapon = chr.getRecord().equipment.get(WEAPON);
-        if (alive && weapon != null && (weapon / 10000 == 131 || weapon / 10000 == 141) && (effect == null || !effect.has("mad"))) {
+        if (alive && weapon != null && (ItemConstants.category(weapon) == 131 || ItemConstants.category(weapon) == 141) && (effect == null || !effect.has("mad"))) {
             applyDot(map, chr, passive(chr, AXE_MASTERY), target, result, null);
         }
         boolean critical = false;
@@ -373,7 +375,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
             }
             server.MapleStatEffect recovery = chr.skillIsCooling(CRITICAL_RECOVERY) ? null : passive(chr, CRITICAL_RECOVERY);
             if (recovery != null && recovery.makeChanceResult()) {
-                client.GameRuntimeStore.Snapshot state = chr.getRecord().runtime;
+                client.StatStore.Snapshot state = chr.getRecord().runtime;
                 chr.addCooldown(CRITICAL_RECOVERY, recovery.getCooldown());
                 chr.heal((long) state.currentMaxHp * recovery.getX() / 100, (long) state.currentMaxMp * recovery.getY() / 100);
             }
@@ -413,7 +415,7 @@ public abstract class AbstractDealDamageHandler extends AbstractMaplePacketHandl
             Integer weapon = chr.getRecord().equipment.get(WEAPON);
             int percent = effect == null ? 100 : effect.getDamage();
             if (weapon == null || percent <= 0) return 0;
-            int category = weapon / 10000;
+            int category = ItemConstants.category(weapon);
             double multiplier = constants.ClassicFormulas.maxWeaponMultiplier(category);
             if (attack.skillId == LUCKY_SEVEN) multiplier = Math.max(multiplier, 3.0);
             if (attack.skillId == DRAIN) multiplier = Math.max(multiplier, 2.5);

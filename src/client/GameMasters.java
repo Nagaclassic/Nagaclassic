@@ -1,5 +1,6 @@
 package client;
 
+import constants.ItemConstants;
 import java.security.SecureRandom;
 import java.io.IOException;
 import constants.ClassicJobs;
@@ -74,7 +75,7 @@ public final class GameMasters {
                 String group, islot;
                 switch (slot) {
                     case 1: group = "Cap"; islot = "Cp"; break;
-                    case 5: group = item / 10000 == 105 ? "Longcoat" : "Coat"; islot = "Ma"; break;
+                    case 5: group = ItemConstants.isLongcoat(item) ? "Longcoat" : "Coat"; islot = "Ma"; break;
                     case 6: group = "Pants"; islot = "Pn"; break;
                     case 7: group = "Shoes"; islot = "So"; break;
                     case 11: group = "Weapon"; islot = "Wp"; break;

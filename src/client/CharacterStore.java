@@ -43,11 +43,11 @@ public final class CharacterStore {
         public final String name;
         public final int level, gender, skin, face, hair, portal;
         public final boolean gameMaster;
-        public final GameRuntimeStore.Snapshot runtime;
+        public final StatStore.Snapshot runtime;
         public final int strength, dexterity, intelligence, luck;
         public final Map<Integer, Integer> equipment, cashEquipment;
 
-        private Stored(long id, long accountId, String name, int level, long map, int gender, int skin, int face, int hair, Map<Integer, Integer> equipment, Map<Integer, Integer> cashEquipment, GameRuntimeStore.Snapshot runtime, boolean gameMaster, int portal) {
+        private Stored(long id, long accountId, String name, int level, long map, int gender, int skin, int face, int hair, Map<Integer, Integer> equipment, Map<Integer, Integer> cashEquipment, StatStore.Snapshot runtime, boolean gameMaster, int portal) {
             this.id = id;
             this.accountId = accountId;
             this.name = name;
@@ -378,7 +378,7 @@ public final class CharacterStore {
             InventoryStore.createWorn(c, accountId, id, worn);
             if (role.gm) {
                 try {
-                    GameRuntimeStore.maxSkills(c, accountId, id);
+                    SkillStore.maxSkills(c, accountId, id);
                 } catch (java.io.IOException failure) {
                     throw new SQLException("Cannot load GM skill levels from WZ data", failure);
                 }
@@ -403,7 +403,7 @@ public final class CharacterStore {
         int level = r.getInt(4), gender = r.getInt(6), skin = r.getInt(7), face = r.getInt(8), hair = r.getInt(9);
         boolean gm = r.getBoolean(10);
         int portal = r.getInt(11);
-        GameRuntimeStore.Snapshot runtime = GameRuntimeStore.read(r.getStatement().getConnection(), id);
+        StatStore.Snapshot runtime = StatStore.read(r.getStatement().getConnection(), id);
         try {
             nativeId(id);
             nativeId(account);

@@ -1,6 +1,7 @@
 // Credits: NagasakiGG
 package client.inventory;
 
+import constants.ItemConstants;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -100,7 +101,7 @@ public final class ItemStore {
 
     /** The stackable tab of an item ID, or null for equipment, cash and unknown IDs. */
     public static MapleInventoryType typeOf(int itemId) {
-        switch (itemId / 1000000) {
+        switch (ItemConstants.inventoryTypeId(itemId)) {
             case 2:
                 return MapleInventoryType.USE;
             case 3:
@@ -110,11 +111,6 @@ public final class ItemStore {
             default:
                 return null;
         }
-    }
-
-    /** MoopleDEV isThrowingStar; such a stack may be empty. */
-    public static boolean isThrowingStar(int itemId) {
-        return itemId / 10000 == 207;
     }
 
     public static List<Stack> stacks(Connection connection, long characterId, boolean lock) throws SQLException {
@@ -130,7 +126,7 @@ public final class ItemStore {
                 while (rows.next()) {
                     MapleInventoryType type = MapleInventoryType.getByType((byte) rows.getInt(2));
                     int slot = rows.getInt(3), quantity = rows.getInt(5);
-                    if (type == null || slot < 1 || slot > CAPACITY || (quantity < 1 && !(quantity == 0 && isThrowingStar(rows.getInt(4))))) {
+                    if (type == null || slot < 1 || slot > CAPACITY || (quantity < 1 && !(quantity == 0 && ItemConstants.isThrowingStar(rows.getInt(4))))) {
                         throw new SQLException("Invalid stackable inventory row " + rows.getLong(1));
                     }
                     result.add(new Stack(rows.getLong(1), type, slot, rows.getInt(4), quantity));
@@ -344,7 +340,7 @@ public final class ItemStore {
                 return null;
             }
             // MoopleDEV isRechargable: an emptied stack of throwing stars stays in its slot.
-            if (stack.quantity == quantity && !isThrowingStar(itemId)) {
+            if (stack.quantity == quantity && !ItemConstants.isThrowingStar(itemId)) {
                 delete(connection, stack.id);
                 return new Change(Change.Kind.REMOVE, type, slot, itemId, 0);
             }
