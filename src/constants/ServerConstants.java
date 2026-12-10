@@ -32,8 +32,8 @@ public final class ServerConstants {
     public static final int DEFAULT_CHANNEL_PORT = 8485;
     public static final int DEFAULT_CHANNELS = 5;
     public static final String DEFAULT_WORLD_NAME = "Local";
-    public static final String DEFAULT_EVENT_MESSAGE = "Local development";
-    public static final String DEFAULT_SERVER_MESSAGE = "";
+    public static final String DEFAULT_EVENT_MESSAGE = "";
+    public static final String DEFAULT_SERVER_MESSAGE = "Welcome to NagaClassic";
 
     // =========================================================================
     // [3] Database Defaults (overridable via server.properties / config/database.properties)
@@ -136,13 +136,8 @@ public final class ServerConstants {
             try (InputStream input = Files.newInputStream(file)) {
                 values.load(input);
             }
-        } else {
-            try (InputStream input = ServerConstants.class.getResourceAsStream("/server-config/server.properties")) {
-                if (input != null) {
-                    values.load(input);
-                }
-            }
         }
+        // Without server.properties every setting takes its default from this class.
         validate(values);
         VERSION = number(values, "version", DEFAULT_VERSION, 1, 65535);
         LOCALE = number(values, "locale", DEFAULT_LOCALE, 0, 255);
@@ -190,6 +185,39 @@ public final class ServerConstants {
         CLIENT_BUILD = number(values, "client.build", DEFAULT_CLIENT_BUILD, 20000101, 99991231);
         client.autoban.AutobanFactory.configure(values);
         settings = values;
+    }
+
+    /**
+     * The settings create_server writes to a new server.properties (MoopleDEV writes its ini the same way
+     * from code): the operator-facing keys with their defaults from this class.
+     */
+    public static Properties defaultSettings() {
+        Properties values = new Properties();
+        values.setProperty("version", Integer.toString(DEFAULT_VERSION));
+        values.setProperty("locale", Integer.toString(DEFAULT_LOCALE));
+        values.setProperty("wzpath", DEFAULT_WZ_PATH);
+        values.setProperty("loginport", Integer.toString(DEFAULT_LOGIN_PORT));
+        values.setProperty("channelport", Integer.toString(DEFAULT_CHANNEL_PORT));
+        values.setProperty("worlds", "1");
+        values.setProperty("worldname0", DEFAULT_WORLD_NAME);
+        values.setProperty("channels0", Integer.toString(DEFAULT_CHANNELS));
+        values.setProperty("flag0", "0");
+        values.setProperty("servermessage0", DEFAULT_SERVER_MESSAGE);
+        values.setProperty("eventmessage0", DEFAULT_EVENT_MESSAGE);
+        values.setProperty("whyamirecommended0", "");
+        values.setProperty("exprate0", "1");
+        values.setProperty("droprate0", "1");
+        values.setProperty("mesorate0", "1");
+        values.setProperty("bossdroprate0", "1");
+        values.setProperty("gmserver", "false");
+        values.setProperty("java.heap.mb", "1024");
+        values.setProperty("db.pool.max.size", Integer.toString(DEFAULT_DB_POOL_MAX_SIZE));
+        values.setProperty("db.pool.min.idle", Integer.toString(DEFAULT_DB_POOL_MIN_IDLE));
+        values.setProperty("db.pool.connection.timeout.ms", Long.toString(DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS));
+        values.setProperty("db.pool.idle.timeout.ms", Long.toString(DEFAULT_DB_POOL_IDLE_TIMEOUT_MS));
+        values.setProperty("db.pool.max.lifetime.ms", Long.toString(DEFAULT_DB_POOL_MAX_LIFETIME_MS));
+        values.setProperty("client.build", Integer.toString(DEFAULT_CLIENT_BUILD));
+        return values;
     }
 
     /** Validates settings without changing the running server configuration. */

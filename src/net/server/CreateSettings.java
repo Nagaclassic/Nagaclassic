@@ -37,13 +37,7 @@ public final class CreateSettings {
         }
         Options options = Options.parse(args);
         Path settingsFile = options.output.resolve("server.properties");
-        Properties settings = new Properties();
-        try (InputStream input = CreateSettings.class.getResourceAsStream("/server-config/server.properties")) {
-            if (input == null) {
-                throw new IOException("Missing packaged server.properties; rebuild the JAR");
-            }
-            settings.load(input);
-        }
+        Properties settings = ServerConstants.defaultSettings();
         boolean existing = Files.exists(settingsFile);
         if (existing) {
             if (!Files.isRegularFile(settingsFile)) {

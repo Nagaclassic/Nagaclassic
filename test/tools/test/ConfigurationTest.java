@@ -126,7 +126,7 @@ public final class ConfigurationTest {
                     // No progression requirement at or beyond the natural cap.
                 }
             }
-            System.out.println("Configuration and all 99 EXP values passed (" + (custom ? "custom settings" : "packaged defaults") + ")");
+            System.out.println("Configuration and all 99 EXP values passed (" + (custom ? "custom settings" : "source defaults") + ")");
         } finally {
             if (settings != null) Files.deleteIfExists(settings);
         }
