@@ -15,7 +15,7 @@ if errorlevel 1 (
   echo This source requires Java 8 with Nashorn. 1>&2
   exit /b 1
 )
-if not defined MSCWP_SECRET_CONFIG_DIR if exist "%MSCW_PROJECT%\config\secret-directory.local.txt" set /p "MSCWP_SECRET_CONFIG_DIR=" < "%MSCW_PROJECT%\config\secret-directory.local.txt"
+if not defined MSCWP_SECRET_CONFIG_DIR if exist "%MSCW_PROJECT%\secret-directory.local.txt" set /p "MSCWP_SECRET_CONFIG_DIR=" < "%MSCW_PROJECT%\secret-directory.local.txt"
 if not defined MSCWP_SECRET_CONFIG_DIR set "MSCWP_SECRET_CONFIG_DIR=%MSCW_PROJECT%\config"
 if "%MSCWP_SECRET_CONFIG_DIR:~0,2%"=="\\" goto secret_absolute
 if "%MSCWP_SECRET_CONFIG_DIR:~1,2%"==":\" goto secret_absolute

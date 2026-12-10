@@ -223,7 +223,7 @@ public final class DatabaseConnection {
 
     public static Path getPrivatePath(String filename) throws IOException {
         String directory = System.getenv("MSCWP_SECRET_CONFIG_DIR");
-        Path pointer = Paths.get("config/secret-directory.local.txt");
+        Path pointer = Paths.get("secret-directory.local.txt");
         if ((directory == null || directory.trim().isEmpty()) && Files.isRegularFile(pointer)) {
             directory = new String(Files.readAllBytes(pointer), StandardCharsets.UTF_8).trim();
         }

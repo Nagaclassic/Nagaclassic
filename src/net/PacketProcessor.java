@@ -67,7 +67,7 @@ import net.server.handlers.login.ServerStatusRequestHandler;
 
 /**
  * One stateless handler table per world/channel pair; channel &lt; 0 is the login server.
- * Opcode values still come from config/opcodes via RecvOpcode.
+ * Opcode values are defined in RecvOpcode.
  */
 public final class PacketProcessor {
 

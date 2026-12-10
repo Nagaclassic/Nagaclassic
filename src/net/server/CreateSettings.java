@@ -114,9 +114,6 @@ public final class CreateSettings {
             throw new IOException("Java heap size must be 128..32768 MB");
         }
         Map<String, byte[]> resources = new LinkedHashMap<>();
-        String opcodeSet = settings.getProperty("opcodes", "client-20261118").trim();
-        resources.put("config/opcodes/" + opcodeSet + "/recv.properties", resource("/opcodes/" + opcodeSet + "/recv.properties"));
-        resources.put("config/opcodes/" + opcodeSet + "/send.properties", resource("/opcodes/" + opcodeSet + "/send.properties"));
         String activeWzPath = settings.getProperty("wzpath", ServerConstants.DEFAULT_WZ_PATH);
         String launcher = options.platform.equals("windows") ? "launch_server.bat" : "launch_server.sh";
         resources.put(launcher, launcher(options.platform, heap, activeWzPath).getBytes(StandardCharsets.UTF_8));
@@ -293,6 +290,6 @@ public final class CreateSettings {
         System.out.println("Usage: create_server [--wz-dir DIRECTORY] [--data-dir DIRECTORY] [--output-dir SETUP_ROOT]");
         System.out.println("Optional: --host ADDRESS --version NUMBER --locale NUMBER --world-name NAME --channels 1..5 --heap MB --platform windows|linux");
         System.out.println("Without --wz-dir, prompts for WZ and new server settings. With it, uses validated defaults without prompts.");
-        System.out.println("Validates the WZ directory for direct reading (or exports XMLs when --data-dir is set), then creates server.properties, config/ and launch_server; existing files are preserved.");
+        System.out.println("Validates the WZ directory for direct reading (or exports XMLs when --data-dir is set), then creates server.properties and launch_server; existing files are preserved.");
     }
 }
