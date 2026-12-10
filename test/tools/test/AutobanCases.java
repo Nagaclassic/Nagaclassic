@@ -199,7 +199,7 @@ final class AutobanCases {
             java.util.Map<Integer, Integer> none = new java.util.TreeMap<>();
             client.MapleCharacter gm = new client.MapleCharacter(gmClient, (client.CharacterStore.Stored) Reflect.make("client.CharacterStore$Stored",
                     t(long.class, long.class, String.class, int.class, long.class, int.class, int.class, int.class, int.class, Map.class, Map.class,
-                            Reflect.type("client.GameRuntimeStore$Snapshot"), boolean.class, int.class),
+                            Reflect.type("client.StatStore$Snapshot"), boolean.class, int.class),
                     43L, 10L, "Gm", 1, 900000000L, 0, 0, 20000, 30000, none, none, PacketCases.snapshot(800, 50, 50, 5, 5), true, 0));
             gm.disableGm();
             StringBuilder out = new StringBuilder("mode=").append(client.autoban.AutobanFactory.GM_SKILL.mode());

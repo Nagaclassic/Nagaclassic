@@ -158,15 +158,15 @@ final class PacketCases {
     }
 
     static Object snapshot(int job, int hp, int maxHp, int mp, int maxMp, int fame) throws Exception {
-        return make("client.GameRuntimeStore$Snapshot",
+        return make("client.StatStore$Snapshot",
                 t(L, I, I, I, I, I, I, I, I, I, I, L, Z, I, int[].class, I, I, I),
                 42L, 25, 14, 9, 7, 33, job, hp, mp, maxHp, maxMp, 123456789L, false, 5, new int[] { 3, 1, 0, 0, 0, 0 }, 10, 0, fame);
     }
 
     private static void world(Map<String, Callable<byte[]>> c) {
-        Class<?> snapshot = type("client.GameRuntimeStore$Snapshot");
-        Class<?> column = type("client.GameRuntimeStore$Column");
-        Class<?> allocation = type("client.GameRuntimeStore$SkillAllocation");
+        Class<?> snapshot = type("client.StatStore$Snapshot");
+        Class<?> column = type("client.StatStore$Column");
+        Class<?> allocation = type("client.SkillStore$SkillAllocation");
         // Extended SP after a job change: every book up to the advancement, also with 0 (3rd job without points).
         c.put("stat.job.thirdJobZeroSp", () -> WzCases.withFixtures(() -> bytes("tools.packets.StatPackets", "runtimeStats", t(snapshot, column),
                 snapshot(121, 300, 400, 50, 60), Enum.valueOf((Class) column, "JOB"))));
@@ -185,7 +185,7 @@ final class PacketCases {
         c.put("world.skillPoints.beginner", () -> bytes(STATS, "skillPoints", t(snapshot), snapshot(0, 50, 50, 5, 5)));
         c.put("world.skillUpdate.none", () -> bytes(STATS, "skillUpdate", t(allocation), (Object) null));
         c.put("world.skillUpdate.one", () -> bytes(STATS, "skillUpdate", t(allocation),
-                make("client.GameRuntimeStore$SkillAllocation", t(snapshot, I, I, I), snapshot(100, 50, 50, 5, 5), 1000001, 3, 20)));
+                make("client.SkillStore$SkillAllocation", t(snapshot, I, I, I), snapshot(100, 50, 50, 5, 5), 1000001, 3, 20)));
         c.put("world.skillUpdates", () -> {
             Map<Integer, Integer> ranks = new TreeMap<>();
             ranks.put(1000000, 1);
@@ -292,7 +292,7 @@ final class PacketCases {
         equipment.put(11, 1302000);
         Map<Integer, Integer> cash = new TreeMap<>();
         cash.put(1, 1002186);
-        return make("client.CharacterStore$Stored", t(L, L, S, I, L, I, I, I, I, Map.class, Map.class, type("client.GameRuntimeStore$Snapshot"), Z, I),
+        return make("client.CharacterStore$Stored", t(L, L, S, I, L, I, I, I, I, Map.class, Map.class, type("client.StatStore$Snapshot"), Z, I),
                 id, 9L, "Walker", 33, 100000000L, 0, 1, 20000, 30000, equipment, cash, snapshot(100, 300, 400, 50, 60), false, 0);
     }
 

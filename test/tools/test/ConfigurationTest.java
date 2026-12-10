@@ -50,7 +50,7 @@ public final class ConfigurationTest {
                 equal(config.getProperty("max.connections"), custom ? (channel ? "11" : "23") : (channel ? "5" : "16"));
                 equal(config.getProperty("socket.timeout.ms"), custom ? (channel ? "7000" : "5000") : "600000");
                 equal(config.getProperty("max.packet.bytes"), custom ? (channel ? "524288" : "32768") : (channel ? "1048576" : "65536"));
-                equal(config.getProperty("classic.handshake.mode"), channel ? "normal" : "alternate");
+                equal(config.getProperty("role"), role);
                 equal(config.getProperty("classic.heartbeat.interval.ms"), "20000");
                 if (!channel) equal(config.getProperty("classic.local.select.channel.port"), custom ? "18485" : "8485");
                 // Exercise the real transport validation and listener without connecting to a database.

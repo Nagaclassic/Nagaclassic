@@ -13,8 +13,7 @@
         <javac srcdir="src" destdir="${classes.dir}" source="1.8" target="1.8" encoding="UTF-8" debug="true" includeantruntime="false">
             <classpath><fileset dir="lib" includes="*.jar"/></classpath>
         </javac>
-        <copy todir="${classes.dir}/opcodes"><fileset dir="config/opcodes" includes="*/*.properties"/></copy>
-        <copy file="config/server.properties.example" tofile="${classes.dir}/server-config/server.properties"/>
+        <copy file="server.properties.example" tofile="${classes.dir}/server-config/server.properties"/>
     </target>
 
     <target name="jar" depends="compile" description="Build dist/nagaclassic.jar and its JDBC dependency">
@@ -31,36 +30,49 @@
         <javac srcdir="test" destdir="${test.classes.dir}" source="1.8" target="1.8" encoding="UTF-8" debug="true" includeantruntime="false">
             <classpath><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
         </javac>
-        <!-- The x64 handoff ships the 18.11 client opcode set. -->
+        <!-- Golden bytes for the MSCW 3.0.0 client opcodes. -->
         <java classname="tools.test.TestRunner" fork="true" failonerror="true" dir="${basedir}">
+            <!-- Tests never read the private database settings. -->
+            <env key="MSCWP_SECRET_CONFIG_DIR" path="${build.dir}/test-no-secrets"/>
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
             <sysproperty key="golden.record" value="${golden.record}"/>
-            <sysproperty key="server.properties" value="config/server.properties.example"/>
+            <sysproperty key="server.properties" value="server.properties.example"/>
             <sysproperty key="autoban.log" value="${build.dir}/autoban-test.log"/>
-            <sysproperty key="opcodes.directory" value="config/opcodes/client-20261118"/>
-            <arg value="test/golden/packets-client-20261118.golden"/>
+            <arg value="test/golden/packets-client-mscw-3.0.0.golden"/>
         </java>
         <mkdir dir="${build.dir}/config-smoke"/>
         <java classname="tools.test.PartyExperienceTest" fork="true" failonerror="true" dir="${basedir}">
+            <!-- Tests never read the private database settings. -->
+            <env key="MSCWP_SECRET_CONFIG_DIR" path="${build.dir}/test-no-secrets"/>
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
-            <sysproperty key="server.properties" value="config/server.properties.example"/>
+            <sysproperty key="server.properties" value="server.properties.example"/>
         </java>
         <java classname="tools.test.ConfigurationTest" fork="true" failonerror="true" dir="${build.dir}/config-smoke">
+            <!-- Tests never read the private database settings. -->
+            <env key="MSCWP_SECRET_CONFIG_DIR" path="${build.dir}/test-no-secrets"/>
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
         </java>
         <java classname="tools.test.ConfigurationTest" fork="true" failonerror="true" dir="${build.dir}/config-smoke">
+            <!-- Tests never read the private database settings. -->
+            <env key="MSCWP_SECRET_CONFIG_DIR" path="${build.dir}/test-no-secrets"/>
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
             <arg value="custom"/>
         </java>
         <java classname="tools.test.ClassicFormulasTest" fork="true" failonerror="true" dir="${basedir}">
+            <!-- Tests never read the private database settings. -->
+            <env key="MSCWP_SECRET_CONFIG_DIR" path="${build.dir}/test-no-secrets"/>
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
-            <sysproperty key="server.properties" value="config/server.properties.example"/>
+            <sysproperty key="server.properties" value="server.properties.example"/>
         </java>
         <java classname="tools.test.ShopAndPqTest" fork="true" failonerror="true" dir="${basedir}">
+            <!-- Tests never read the private database settings. -->
+            <env key="MSCWP_SECRET_CONFIG_DIR" path="${build.dir}/test-no-secrets"/>
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
-            <sysproperty key="server.properties" value="config/server.properties.example"/>
+            <sysproperty key="server.properties" value="server.properties.example"/>
         </java>
         <java classname="tools.test.RuntimeOptimizationTest" fork="true" failonerror="true" dir="${basedir}">
+            <!-- Tests never read the private database settings. -->
+            <env key="MSCWP_SECRET_CONFIG_DIR" path="${build.dir}/test-no-secrets"/>
             <classpath><pathelement location="${test.classes.dir}"/><pathelement location="${classes.dir}"/><fileset dir="lib" includes="*.jar"/></classpath>
         </java>
     </target>

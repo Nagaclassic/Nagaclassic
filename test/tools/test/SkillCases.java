@@ -41,7 +41,7 @@ final class SkillCases {
             StringBuilder out = new StringBuilder("cause=" + hit[0] + " damage=" + hit[1]);
             for (int[] g : new int[][] { { 37, 0, 100 }, { 37, 30, 100 }, { 100, 80, 50 }, { 100, 80, 0 } }) {
                 out.append(" ").append(java.util.Arrays.toString(g)).append("->").append(java.util.Arrays.toString((int[]) Reflect.call(
-                        "client.GameRuntimeStore", "damageShares", Reflect.t(int.class, int.class, int.class), g[0], g[1], g[2])));
+                        "client.VitalsStore", "damageShares", Reflect.t(int.class, int.class, int.class), g[0], g[1], g[2])));
             }
             return out.toString().getBytes(StandardCharsets.UTF_8);
         });
@@ -222,7 +222,7 @@ final class SkillCases {
     private static byte[] vitals() throws Exception {
         StringBuilder out = new StringBuilder();
         for (int mp : new int[] { 150, 149, 100, 160 }) {
-            Object state = Reflect.make("client.GameRuntimeStore$Snapshot", Reflect.t(long.class, int.class, int.class, int.class, int.class, int.class,
+            Object state = Reflect.make("client.StatStore$Snapshot", Reflect.t(long.class, int.class, int.class, int.class, int.class, int.class,
                     int.class, int.class, int.class, int.class, int.class, long.class, boolean.class, int.class, int[].class, int.class, int.class, int.class),
                     42L, 4, 4, 20, 4, 10, 200, 50, mp, 50, 100, 0L, false, 0, new int[] { 0, 0, 0, 0 }, 0, 50, 0);
             Class<?> type = state.getClass();

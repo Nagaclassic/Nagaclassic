@@ -77,7 +77,7 @@ final class QuestDbCases {
 
     private static Object character(int job, int fame, boolean gm) throws Exception {
         return Reflect.make("client.CharacterStore$Stored", t(long.class, long.class, String.class, int.class, long.class, int.class, int.class, int.class, int.class,
-                Map.class, Map.class, Reflect.type("client.GameRuntimeStore$Snapshot"), boolean.class, int.class),
+                Map.class, Map.class, Reflect.type("client.StatStore$Snapshot"), boolean.class, int.class),
                 42L, 9L, "Walker", 33, 100000000L, 0, 1, 20000, 30000, new java.util.TreeMap<>(), new java.util.TreeMap<>(),
                 PacketCases.snapshot(job, 300, 400, 50, 60, fame), gm, 0);
     }
@@ -250,7 +250,7 @@ final class QuestDbCases {
         out.append("startFull=").append(result(character(100, 10, false), 8000, 2110, false, false, -1, startFullDb)).append('\n');
 
         Object deadChar = Reflect.make("client.CharacterStore$Stored", t(long.class, long.class, String.class, int.class, long.class, int.class, int.class, int.class, int.class,
-                Map.class, Map.class, Reflect.type("client.GameRuntimeStore$Snapshot"), boolean.class, int.class),
+                Map.class, Map.class, Reflect.type("client.StatStore$Snapshot"), boolean.class, int.class),
                 42L, 9L, "Walker", 33, 100000000L, 0, 1, 20000, 30000, new java.util.TreeMap<>(), new java.util.TreeMap<>(),
                 PacketCases.snapshot(100, 0, 400, 50, 60, 10), false, 0);
         FakeJdbc completeDeadDb = quests().rowsFor("SELECT quest, CASE", 1000, new Object[] { 1000L, null, 5L })
@@ -280,7 +280,7 @@ final class QuestDbCases {
     private static byte[] loginRecord(int fame) throws Exception {
         java.util.Map<Integer, Integer> none = java.util.Collections.emptyMap();
         return Reflect.bytes("client.ClassicCharacterRecord", "encode", t(long.class, long.class, String.class, int.class, int.class, int.class, int.class,
-                java.util.Map.class, java.util.Map.class, Class.forName("client.GameRuntimeStore$Snapshot"), long.class, int.class),
+                java.util.Map.class, java.util.Map.class, Class.forName("client.StatStore$Snapshot"), long.class, int.class),
                 42L, 9L, "Walker", 0, 1, 20000, 30000, none, none, PacketCases.snapshot(0, 300, 400, 50, 60, fame), 100000000L, 0);
     }
 

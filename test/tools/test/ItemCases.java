@@ -151,7 +151,7 @@ final class ItemCases {
         c.put("drop.leave.pickedUp", () -> Reflect.bytes("tools.packets.DropPackets", "leave", t(long.class, int.class, long.class), 0x400123L, 2, 42L));
         c.put("item.characterData.stacks", () -> WzCases.withFixtures(() -> characterData(false, 0)));
         c.put("item.characterData.stacksAndRogerApple", () -> WzCases.withFixtures(() -> characterData(true, 0)));
-        c.put("potion.recoveryStat", () -> Reflect.bytes("tools.packets.StatPackets", "recovery", t(Reflect.type("client.GameRuntimeStore$Snapshot")), PacketCases.snapshot(0, 300, 400, 50, 60)));
+        c.put("potion.recoveryStat", () -> Reflect.bytes("tools.packets.StatPackets", "recovery", t(Reflect.type("client.StatStore$Snapshot")), PacketCases.snapshot(0, 300, 400, 50, 60)));
         c.put("potion.recoveryFixture", () -> WzCases.withFixtures(ItemCases::recovery));
         c.put("potion.removeFromSlot", () -> removeFromSlot(2000000, new FakeJdbc()
                 .rows("SELECT id FROM characters", new Object[] { 42L })
@@ -223,7 +223,7 @@ final class ItemCases {
     }
 
     private static byte[] gainMeso(long gain, FakeJdbc db) throws Exception {
-        Object total = Reflect.call("client.GameRuntimeStore", "gainMeso", t(Connection.class, long.class, long.class), db.connection(), 42L, gain);
+        Object total = Reflect.call("client.MesoStore", "gainMeso", t(Connection.class, long.class, long.class), db.connection(), 42L, gain);
         StringBuilder out = new StringBuilder();
         log(db, out);
         out.append("result=").append(total).append('\n');

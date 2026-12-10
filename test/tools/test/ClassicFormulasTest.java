@@ -2,7 +2,9 @@
 package tools.test;
 
 import client.CashShopStore;
-import client.GameRuntimeStore;
+import client.ProgressionStore;
+import client.StatStore;
+import client.VitalsStore;
 import client.inventory.ClassicEquipment;
 import constants.ClassicFormulas;
 import constants.ExpTable;
@@ -36,7 +38,7 @@ import java.util.Map;
 
 /**
  * Verifies MeowDB-aligned formulas in {@link ClassicFormulas}, {@link ExpTable},
- * {@link MapleStatEffect}, {@link MapleMonsterStats}, and {@link GameRuntimeStore}.
+ * {@link MapleStatEffect}, {@link MapleMonsterStats}, and the runtime stores ({@link StatStore}, {@link VitalsStore}, {@link ProgressionStore}).
  */
 public final class ClassicFormulasTest {
 
@@ -275,7 +277,7 @@ public final class ClassicFormulasTest {
             totalExpToLv11 += ExpTable.getExpNeededForLevel(lv);
         }
         try (Connection c = db.connection()) {
-            GameRuntimeStore.addExperience(c, 1L, totalExpToLv11);
+            ProgressionStore.addExperience(c, 1L, totalExpToLv11);
             c.commit();
         }
         checkEq(11, db.level, "Db level after Lv 1..11 EXP");
@@ -287,7 +289,7 @@ public final class ClassicFormulasTest {
         db.hp = 100;
         db.mp = 50;
         try (Connection c = db.connection()) {
-            GameRuntimeStore.mutate(c, 9L, 1L, GameRuntimeStore.Column.JOB, 100L);
+            StatStore.mutate(c, 9L, 1L, StatStore.Column.JOB, 100L);
             c.commit();
         }
         checkEq(100, db.job, "Job changed to Warrior");
@@ -306,9 +308,9 @@ public final class ClassicFormulasTest {
         db.mp = 200;
         db.maxMp = 300;
         db.charmQuantity = 1;
-        GameRuntimeStore.HurtResult charmed;
+        VitalsStore.HurtResult charmed;
         try (Connection c = db.connection()) {
-            charmed = GameRuntimeStore.hurt(c, 9L, 1L, 500, 0, 1000L);
+            charmed = VitalsStore.hurt(c, 9L, 1L, 500, 0, 1000L);
             c.commit();
         }
         checkEq(0, charmed.state.hp, "Fatal damage drops HP to 0");
@@ -319,27 +321,27 @@ public final class ClassicFormulasTest {
 
         // A new connection models reconnect: no MapleCharacter memory is needed.
         try (Connection c = db.connection()) {
-            checkTrue(GameRuntimeStore.revive(c, 1L, 50), "Charmed revive updates dead character");
+            checkTrue(VitalsStore.revive(c, 1L, 50), "Charmed revive updates dead character");
             c.rollback();
         }
         checkEq(0, db.hp, "Rolled-back revive leaves character dead");
         checkTrue(db.safetyCharmRevive, "Rolled-back revive preserves entitlement");
         try (Connection c = db.connection()) {
-            checkTrue(GameRuntimeStore.revive(c, 1L, 50), "Charmed revive can be retried");
+            checkTrue(VitalsStore.revive(c, 1L, 50), "Charmed revive can be retried");
             c.commit();
         }
         checkEq(1000, db.hp, "Charmed revive restores full HP");
         checkEq(300, db.mp, "Charmed revive restores full MP");
         checkTrue(!db.safetyCharmRevive, "Successful revive consumes entitlement");
         try (Connection c = db.connection()) {
-            checkTrue(!GameRuntimeStore.revive(c, 1L, 50), "Alive character cannot revive twice");
+            checkTrue(!VitalsStore.revive(c, 1L, 50), "Alive character cannot revive twice");
         }
 
         // Fatal damage WITHOUT Safety Charm: deducts 10% of Lv 30 EXP to next (9,570)
         db.hp = 80;
-        GameRuntimeStore.HurtResult uncharmed;
+        VitalsStore.HurtResult uncharmed;
         try (Connection c = db.connection()) {
-            uncharmed = GameRuntimeStore.hurt(c, 9L, 1L, 500, 0, 1000L);
+            uncharmed = VitalsStore.hurt(c, 9L, 1L, 500, 0, 1000L);
             c.commit();
         }
         checkEq(9570L, uncharmed.expLost, "Uncharmed death EXP loss reported");
@@ -347,7 +349,7 @@ public final class ClassicFormulasTest {
         checkTrue(!db.safetyCharmRevive, "Uncharmed death grants no full revive");
         db.mp = 12;
         try (Connection c = db.connection()) {
-            checkTrue(GameRuntimeStore.revive(c, 1L, 50), "Normal revive succeeds");
+            checkTrue(VitalsStore.revive(c, 1L, 50), "Normal revive succeeds");
             c.commit();
         }
         checkEq(50, db.hp, "Normal revive restores only requested HP");
@@ -368,7 +370,7 @@ public final class ClassicFormulasTest {
             db.hp = 20;
             db.mp = 10;
             try (Connection c = db.connection()) {
-                GameRuntimeStore.addExperience(c, 1L, ExpTable.getExpNeededForLevel(9) + ExpTable.getExpNeededForLevel(10));
+                ProgressionStore.addExperience(c, 1L, ExpTable.getExpNeededForLevel(9) + ExpTable.getExpNeededForLevel(10));
                 c.commit();
             }
             checkEq(11, db.level, "Multi-level reward reaches level 11: " + db.job);
@@ -379,7 +381,7 @@ public final class ClassicFormulasTest {
             db.hp = 20;
             db.mp = 10;
             try (Connection c = db.connection()) {
-                GameRuntimeStore.addExperience(c, 1L, 1L);
+                ProgressionStore.addExperience(c, 1L, 1L);
                 c.commit();
             }
             checkEq(500 + job[1], db.maxHp, "No repeated HP reward: " + db.job);
@@ -511,7 +513,7 @@ public final class ClassicFormulasTest {
         db.hp = 50;
         db.refillAtLock = true;
         try (Connection c = db.connection()) {
-            GameRuntimeStore.HurtResult result = GameRuntimeStore.hurt(c, 9L, 1L, 100, 0, 1000L);
+            VitalsStore.HurtResult result = VitalsStore.hurt(c, 9L, 1L, 100, 0, 1000L);
             checkEq(100, result.state.hp, "Damage uses HP committed before lock acquisition");
             checkEq(0L, result.expLost, "Concurrent refill does not cause false death penalty");
             checkEq(20000L, db.exp, "Concurrent refill preserves EXP");
@@ -549,7 +551,7 @@ public final class ClassicFormulasTest {
         }
     }
 
-    /** Minimal in-memory JDBC mock implementing the SQL statements used by GameRuntimeStore + CashShopStore.consumeFirst. */
+    /** Minimal in-memory JDBC mock implementing the SQL statements used by the runtime stores + CashShopStore.consumeFirst. */
     private static final class FakeDb {
         int str = 4, dex = 4, intel = 4, luk = 4;
         int level = 1, job = 0, hp = 50, mp = 5, maxHp = 50, maxMp = 5, ap = 0;

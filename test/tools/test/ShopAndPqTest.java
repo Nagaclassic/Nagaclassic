@@ -117,15 +117,15 @@ public final class ShopAndPqTest {
     }
 
     private static void testOpcodes() {
-        checkEquals(0x00F7, RecvOpcode.NPC_SHOP_ACTION.getValue(), "NPC_SHOP_ACTION opcode");
-        checkEquals(0x032D, RecvOpcode.REACTOR_HIT.getValue(), "REACTOR_HIT opcode");
-        checkEquals(0x055E, SendOpcode.OPEN_NPC_SHOP.getValue(), "OPEN_NPC_SHOP opcode");
-        checkEquals(0x055F, SendOpcode.CONFIRM_SHOP_TRANSACTION.getValue(), "CONFIRM_SHOP_TRANSACTION opcode");
-        checkEquals(0x0479, SendOpcode.REACTOR_CHANGE_STATE.getValue(), "REACTOR_CHANGE_STATE opcode");
-        checkEquals(0x017B, RecvOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT recv opcode");
-        checkEquals(0x01B7, SendOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT send opcode");
-        checkEquals(0x0485, SendOpcode.REACTOR_ENTER_FIELD.getValue(), "REACTOR_ENTER_FIELD opcode");
-        checkEquals(0x0486, SendOpcode.REACTOR_LEAVE_FIELD.getValue(), "REACTOR_LEAVE_FIELD opcode");
+        checkEquals(0x00F5, RecvOpcode.NPC_SHOP_ACTION.getValue(), "NPC_SHOP_ACTION opcode");
+        checkEquals(0x0322, RecvOpcode.REACTOR_HIT.getValue(), "REACTOR_HIT opcode");
+        checkEquals(0x0553, SendOpcode.OPEN_NPC_SHOP.getValue(), "OPEN_NPC_SHOP opcode");
+        checkEquals(0x0554, SendOpcode.CONFIRM_SHOP_TRANSACTION.getValue(), "CONFIRM_SHOP_TRANSACTION opcode");
+        checkEquals(0x0470, SendOpcode.REACTOR_CHANGE_STATE.getValue(), "REACTOR_CHANGE_STATE opcode");
+        checkEquals(0x0175, RecvOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT recv opcode");
+        checkEquals(0x01B5, SendOpcode.GROUP_CHAT.getValue(), "GROUP_CHAT send opcode");
+        checkEquals(0x047C, SendOpcode.REACTOR_ENTER_FIELD.getValue(), "REACTOR_ENTER_FIELD opcode");
+        checkEquals(0x047D, SendOpcode.REACTOR_LEAVE_FIELD.getValue(), "REACTOR_LEAVE_FIELD opcode");
     }
 
     private static void testShopSchemaAndScripts() throws IOException {
@@ -276,7 +276,7 @@ public final class ShopAndPqTest {
 
             byte[] pkt = ShopPackets.openShop(410, entries, ii);
             ByteBuffer buf = ByteBuffer.wrap(pkt).order(ByteOrder.LITTLE_ENDIAN);
-            checkEquals(0x055E, buf.getShort() & 0xffff, "OPEN_NPC_SHOP header");
+            checkEquals(0x0553, buf.getShort() & 0xffff, "OPEN_NPC_SHOP header");
             checkEquals(410, buf.getInt(), "NPC ID");
             checkEquals(0, buf.get(), "Zero flag");
             buf.getInt();
@@ -290,7 +290,7 @@ public final class ShopAndPqTest {
 
             byte[] confirmOk = ShopPackets.confirmBuy(2000000);
             ByteBuffer cb = ByteBuffer.wrap(confirmOk).order(ByteOrder.LITTLE_ENDIAN);
-            checkEquals(0x055F, cb.getShort() & 0xffff, "CONFIRM_SHOP_TRANSACTION header");
+            checkEquals(0x0554, cb.getShort() & 0xffff, "CONFIRM_SHOP_TRANSACTION header");
             checkEquals(ShopPackets.BUY_OK, cb.get(), "Buy OK code");
             checkEquals(0, cb.get(), "Buy OK spacer");
             checkEquals(2000000, cb.getInt(), "Bought item ID");
@@ -302,7 +302,7 @@ public final class ShopAndPqTest {
             byte[] err = ShopPackets.confirm(ShopPackets.ERROR);
             ByteBuffer eb = ByteBuffer.wrap(err).order(ByteOrder.LITTLE_ENDIAN);
             checkEquals(7, err.length, "Shop error packet length includes trailing u32");
-            checkEquals(0x055F, eb.getShort() & 0xffff, "Shop error header");
+            checkEquals(0x0554, eb.getShort() & 0xffff, "Shop error header");
             checkEquals(ShopPackets.ERROR, eb.get(), "Shop error code 0x08");
             checkEquals(0, eb.getInt(), "Shop error trailing u32 value");
         });
@@ -366,7 +366,7 @@ public final class ShopAndPqTest {
 
             byte[] spawnPkt = ReactorPackets.spawn(live);
             ByteBuffer sb = ByteBuffer.wrap(spawnPkt).order(ByteOrder.LITTLE_ENDIAN);
-            checkEquals(0x0485, sb.getShort() & 0xffff, "REACTOR_ENTER_FIELD opcode");
+            checkEquals(0x047C, sb.getShort() & 0xffff, "REACTOR_ENTER_FIELD opcode");
             checkEquals(0, sb.get(), "Enter field leading 0");
             checkEquals(55, sb.getInt(), "Reactor oid");
             checkEquals(1000007, sb.getInt(), "Reactor template");
@@ -382,7 +382,7 @@ public final class ShopAndPqTest {
             live.setState((byte) 1);
             byte[] hitPkt = ReactorPackets.hit(live, 250, 0);
             ByteBuffer hb = ByteBuffer.wrap(hitPkt).order(ByteOrder.LITTLE_ENDIAN);
-            checkEquals(0x0479, hb.getShort() & 0xffff, "REACTOR_CHANGE_STATE opcode");
+            checkEquals(0x0470, hb.getShort() & 0xffff, "REACTOR_CHANGE_STATE opcode");
             checkEquals(55, hb.getInt(), "Hit oid");
             checkEquals(1, hb.get(), "New state");
             checkEquals(4, hb.getShort(), "Hit X");
@@ -392,7 +392,7 @@ public final class ShopAndPqTest {
 
             byte[] leavePkt = ReactorPackets.destroy(live);
             checkEquals(6, leavePkt.length, "REACTOR_LEAVE_FIELD length");
-            checkEquals(0x0486, ByteBuffer.wrap(leavePkt).order(ByteOrder.LITTLE_ENDIAN).getShort() & 0xffff, "REACTOR_LEAVE_FIELD opcode");
+            checkEquals(0x047D, ByteBuffer.wrap(leavePkt).order(ByteOrder.LITTLE_ENDIAN).getShort() & 0xffff, "REACTOR_LEAVE_FIELD opcode");
         });
     }
 
@@ -647,9 +647,9 @@ public final class ShopAndPqTest {
                     mobFailed = expected.getMessage() != null && expected.getMessage().contains("999999");
                 }
                 check(mobFailed, "MapleLifeFactory throws with mob ID when a mob cannot be loaded");
-                checkEquals(0x0301, net.RecvOpcode.MOB_DAMAGE_MOB_FRIENDLY.getValue(),
-                        "MOB_DAMAGE_MOB_FRIENDLY opcode matches 0x0301");
-                check(net.PacketProcessor.getProcessor(0, 0).getHandler(0x0301)
+                checkEquals(0x02F7, net.RecvOpcode.MOB_DAMAGE_MOB_FRIENDLY.getValue(),
+                        "MOB_DAMAGE_MOB_FRIENDLY opcode matches 0x02F7");
+                check(net.PacketProcessor.getProcessor(0, 0).getHandler(0x02F7)
                         instanceof net.server.channel.handlers.MobDamageMobFriendlyHandler,
                         "MobDamageMobFriendlyHandler registered on channel dispatcher");
                 check(hpq.isClosed(), "HenesysPQ closes via monsterKilled when Moon Bunny dies");
@@ -1331,15 +1331,15 @@ public final class ShopAndPqTest {
 
     private static client.MapleClient scriptClient(long id, int level, int job, List<byte[]> sent) throws Exception {
         client.CharacterStore.Stored base = (client.CharacterStore.Stored) PacketCases.stored(id);
-        client.GameRuntimeStore.Snapshot snap = (client.GameRuntimeStore.Snapshot) Reflect.make(
-                "client.GameRuntimeStore$Snapshot",
+        client.StatStore.Snapshot snap = (client.StatStore.Snapshot) Reflect.make(
+                "client.StatStore$Snapshot",
                 Reflect.t(long.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class,
                         int.class, int.class, long.class, boolean.class, int.class, int[].class, int.class, int.class, int.class),
                 id, 25, 14, 9, 7, level, job, 300, 50, 400, 60, 0L, false, 5, new int[] { 3, 1, 0, 0, 0, 0 }, 10, 0, 0);
         client.CharacterStore.Stored custom = (client.CharacterStore.Stored) Reflect.make(
                 "client.CharacterStore$Stored",
                 Reflect.t(long.class, long.class, String.class, int.class, long.class, int.class, int.class, int.class, int.class,
-                        Map.class, Map.class, client.GameRuntimeStore.Snapshot.class, boolean.class, int.class),
+                        Map.class, Map.class, client.StatStore.Snapshot.class, boolean.class, int.class),
                 base.id, base.accountId, base.name, level, base.map, base.gender, base.skin, base.face, base.hair,
                 base.equipment, base.cashEquipment, snap, false, base.portal);
         client.MapleClient client = new client.MapleClient((body, reason) -> sent.add(body), msg -> { }, 0, 0, 0);
@@ -1595,7 +1595,7 @@ public final class ShopAndPqTest {
         Object runtime = base.getClass().getField("runtime").get(base);
         return (client.CharacterStore.Stored) Reflect.make("client.CharacterStore$Stored",
                 Reflect.t(long.class, long.class, String.class, int.class, long.class, int.class, int.class,
-                        int.class, int.class, Map.class, Map.class, Class.forName("client.GameRuntimeStore$Snapshot"),
+                        int.class, int.class, Map.class, Map.class, Class.forName("client.StatStore$Snapshot"),
                         boolean.class, int.class),
                 id, accountId, name, 33, map, 0, 1, 20000, 30000,
                 Collections.emptyMap(), Collections.emptyMap(), runtime, gm, 0);
