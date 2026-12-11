@@ -28,6 +28,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 package scripting.npc;
 
 import client.CharacterStore;
+import client.GuildStore;
 import client.MesoStore;
 import client.MapleCharacter;
 import java.io.IOException;
@@ -82,13 +83,67 @@ public final class NPCConversationManager extends AbstractScriptDialogue {
     private void bindGuild(AbstractScriptManager.Api api) {
         api.method("getGuildCreationCost", args -> MapleGuild.CREATE_GUILD_COST);
         api.method("getGuildEmblemCost", args -> MapleGuild.CHANGE_EMBLEM_COST);
+        api.method("getGuildRandomEmblemCost", args -> MapleGuild.RANDOM_EMBLEM_COST);
         api.method("getGuildMinLevel", args -> MapleGuild.CREATE_GUILD_MIN_LEVEL);
+        api.method("getGuildMaxCapacity", args -> GuildStore.MAX_CAPACITY);
+        api.method("getGuildTagDays", args -> MapleGuild.TAG_DAYS);
+        api.method("getGuildCapacity", args -> {
+            GuildStore.Guild guild = MapleGuild.guild(session.currentCharacter().id);
+            return guild == null ? 0 : guild.capacity;
+        });
+        api.method("getGuildMemberCount", args -> {
+            GuildStore.Guild guild = MapleGuild.guild(session.currentCharacter().id);
+            return guild == null ? 0 : guild.members.size();
+        });
+        api.method("getGuildExpansionCost", args -> {
+            GuildStore.Guild guild = MapleGuild.guild(session.currentCharacter().id);
+            return guild == null ? 0 : MapleGuild.expansionCost(guild.capacity);
+        });
+        api.method("getGuildTagCost", args -> {
+            GuildStore.Guild guild = MapleGuild.guild(session.currentCharacter().id);
+            return guild == null ? 0 : MapleGuild.tagCost(guild.capacity);
+        });
+        api.method("isGuildMaster", args -> {
+            GuildStore.Guild guild = MapleGuild.guild(session.currentCharacter().id);
+            return guild != null && guild.leader == session.currentCharacter().id;
+        });
+        api.method("hasGuildEmblemPermission", args -> {
+            long id = session.currentCharacter().id;
+            GuildStore.Guild guild = MapleGuild.guild(id);
+            GuildStore.Member member = guild == null ? null : guild.member(id);
+            return member != null && (member.rank == GuildStore.RANK_MASTER
+                    || (guild.rankPerms(member.rank) & GuildStore.PERM_EMBLEM) != 0);
+        });
+        api.method("hasGuildEmblem", args -> {
+            GuildStore.Guild guild = MapleGuild.guild(session.currentCharacter().id);
+            return guild != null && guild.logo != 0;
+        });
         api.method("showGuildCreation", args -> {
             MapleGuild.offerCreation(session);
             return null;
         });
+        api.method("showGuildDissolve", args -> {
+            MapleGuild.offerDissolve(session);
+            return null;
+        });
+        api.method("showGuildExpansion", args -> {
+            MapleGuild.offerExpansion(session);
+            return null;
+        });
         api.method("showGuildEmblem", args -> {
             MapleGuild.offerEmblem(session);
+            return null;
+        });
+        api.method("showGuildRandomEmblem", args -> {
+            MapleGuild.offerRandomEmblem(session);
+            return null;
+        });
+        api.method("showGuildEmblemDelete", args -> {
+            MapleGuild.offerDeleteEmblem(session);
+            return null;
+        });
+        api.method("showGuildTag", args -> {
+            MapleGuild.offerTag(session);
             return null;
         });
     }

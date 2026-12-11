@@ -54,13 +54,31 @@ final class SocialCases {
         c.put("social.whisperReceive", () -> tools.packets.SocialPackets.whisperReceive(42L, "Walker", 1, false, "hi"));
         c.put("social.whisperWarningReceive", () -> tools.packets.SocialPackets.whisperWarningReceive("Admin", "warn"));
         // Guild (0x00AA): record with an online master and an offline member, contracts, results.
-        c.put("guild.info", () -> tools.packets.GuildPackets.guildInfo(guild(), id -> id == 42L));
+        c.put("guild.info", () -> tools.packets.GuildPackets.guildInfo(guild(), id -> id == 42L, 1766000000000L));
+        c.put("guild.info.tagExpired", () -> tools.packets.GuildPackets.guildInfo(guild(), id -> false, 1800000000000L));
         c.put("guild.emblemChanged", () -> tools.packets.GuildPackets.emblemChanged(guild(), "Walker"));
         c.put("guild.memberOnline", () -> tools.packets.GuildPackets.memberOnline(62L));
         c.put("guild.memberOffline", () -> tools.packets.GuildPackets.memberOffline(62L, 1765000000000L));
         c.put("guild.contract.create", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_CREATE, "", 500000L));
         c.put("guild.contract.emblem", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_EMBLEM, "", 1000000L));
         c.put("guild.requestFailed", () -> tools.packets.GuildPackets.requestFailed(0, client.GuildStore.NAME_TAKEN));
+        c.put("guild.contract.expand", () -> tools.packets.GuildPackets.expansionContract("Nagas", 250000L, 20, 25));
+        c.put("guild.contract.tag", () -> tools.packets.GuildPackets.tagContract("Nagas", 500000L, 30));
+        c.put("guild.contract.random", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_RANDOM_EMBLEM, "Nagas", 250000L));
+        c.put("guild.memberJoined", () -> tools.packets.GuildPackets.memberJoined(guild().member(62L), true));
+        c.put("guild.memberLeft", () -> tools.packets.GuildPackets.memberLeft(62L, false));
+        c.put("guild.memberExpelled", () -> tools.packets.GuildPackets.memberLeft(62L, true));
+        c.put("guild.rankChanged", () -> tools.packets.GuildPackets.rankChanged(62L, 4));
+        c.put("guild.masterChanged", () -> tools.packets.GuildPackets.masterChanged(42L, 2, 62L));
+        c.put("guild.ranksChanged", () -> tools.packets.GuildPackets.ranksChanged(guild()));
+        c.put("guild.noticesChanged", () -> tools.packets.GuildPackets.noticesChanged(guild()));
+        c.put("guild.capacityChanged", () -> tools.packets.GuildPackets.capacityChanged(25));
+        c.put("guild.dissolved", () -> tools.packets.GuildPackets.dissolved());
+        c.put("guild.invite", () -> tools.packets.GuildPackets.invite(3, "Nagas", "Walker"));
+        c.put("guild.inviteDeclined", () -> tools.packets.GuildPackets.inviteDeclined("Pal"));
+        c.put("guild.invited", () -> tools.packets.GuildPackets.invited("Pal"));
+        c.put("guild.tagChanged", () -> tools.packets.GuildPackets.tagChanged(guild(), 1766000000000L));
+        c.put("guild.emblemCompare", () -> tools.packets.GuildPackets.emblemCompare(new int[]{1000, 1, 2000, 1}, guild()));
     }
 
     static client.GuildStore.Guild guild() throws Exception {
@@ -74,6 +92,18 @@ final class SocialCases {
         row.put("logoBGColor", 2);
         row.put("logo", 2003);
         row.put("logoColor", 4);
+        String[] titles = {"Master", "", "Veteran", "", ""};
+        int[] perms = {client.GuildStore.PERM_ALL, client.GuildStore.PERM_ALL, 5, 1, 0};
+        for (int rank = 1; rank <= 5; rank++) {
+            row.put("rank" + rank + "title", titles[rank - 1]);
+            row.put("rank" + rank + "perms", perms[rank - 1]);
+        }
+        row.put("notice1", "Welcome");
+        row.put("notice2", "");
+        row.put("notice3", "Be nice");
+        row.put("description", "Classic guild");
+        row.put("tagExpires", new java.sql.Timestamp(1767000000000L));
+        row.put("lastActive", new java.sql.Timestamp(1765500000000L));
         row.put("created", new java.sql.Timestamp(1765000000000L));
         ResultSet rs = (ResultSet) Proxy.newProxyInstance(SocialCases.class.getClassLoader(), new Class<?>[] { ResultSet.class },
                 (proxy, method, args) -> row.get((String) args[0]));

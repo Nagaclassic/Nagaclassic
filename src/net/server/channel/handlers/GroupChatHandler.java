@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import net.AbstractMaplePacketHandler;
 import net.server.channel.ClassicGameSession;
+import net.server.guild.MapleGuild;
 import net.server.world.MapleParty;
 import net.server.world.World;
 import tools.data.input.SeekableLittleEndianAccessor;
@@ -57,8 +58,7 @@ public final class GroupChatHandler extends AbstractMaplePacketHandler {
                 return sendBuddyChat(session, recipientIds, message);
             }
             if (kind == SocialPackets.GROUP_CHAT_GUILD) {
-                // Guild UI is disabled in Classic client (0x140272A40 returns 0).
-                return true;
+                return MapleGuild.broadcastChat(session, message);
             }
             return false;
         });
