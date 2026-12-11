@@ -57,6 +57,13 @@ function action(mode, type, selection) {
     }
 }
 
+// Nashorn doubles the separator of an empty-match regex replace, so the groups are joined by hand.
 function format(amount) {
-    return String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    var digits = String(amount);
+    var out = "";
+    while (digits.length > 3) {
+        out = "," + digits.substring(digits.length - 3) + out;
+        digits = digits.substring(0, digits.length - 3);
+    }
+    return digits + out;
 }
