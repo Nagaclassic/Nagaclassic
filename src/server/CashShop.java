@@ -58,6 +58,10 @@ public final class CashShop {
             return;
         }
         int type = slea.readByte() & 255;
+        if (type == CashCrates.SHOP_OPEN) {
+            CashCrates.openFromShop(buyer, slea, send);
+            return;
+        }
         if (type == WITHDRAW || type == DEPOSIT) {
             transfer(buyer, slea, send, type == DEPOSIT);
             return;

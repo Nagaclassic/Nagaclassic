@@ -84,6 +84,7 @@ public final class ShopAndPqTest {
         testReactorPacketsAndStatsWithTempWz();
         testEventScriptsAndPqNpcScripts();
         testQuestProtocolFixes();
+        testHappyvilleIntroduction();
         testCitizenshipCore();
         testCitizenshipDialogueAndScripts();
         testWhisperAndFindProtocol();
@@ -959,6 +960,72 @@ public final class ShopAndPqTest {
                 scripting.npc.NPCScriptManager.dispose(qClient);
             }
         });
+    }
+
+    private static void testHappyvilleIntroduction() throws Exception {
+        List<String> pages = new ArrayList<>();
+        int[] status = { 0 };
+        boolean[] inPeriod = { true };
+        long[] destination = { 0 };
+        AbstractScriptManager.Api api = new AbstractScriptManager.Api()
+                .method("getQuestId", args -> 500018)
+                .method("getQuestSummary", args -> {
+                    if (args.length == 2) {
+                        checkEquals(500018L, AbstractScriptManager.number(args, 0, 1, 0xffffffffL), "Rooney reads the introduction from WZ");
+                    }
+                    long state = AbstractScriptManager.number(args, args.length - 1, 0, 2);
+                    return "WZ summary " + state;
+                })
+                .method("isQuestInPeriod", args -> {
+                    checkEquals(500018L, AbstractScriptManager.number(args, 0, 1, 0xffffffffL), "Rooney uses the WZ introduction event dates");
+                    return inPeriod[0];
+                })
+                .method("getQuestStatus", args -> status[0])
+                .method("sendAcceptDecline", args -> pages.add(AbstractScriptManager.text(args, 0)))
+                .method("sendOk", args -> pages.add(AbstractScriptManager.text(args, 0)))
+                .method("sendYesNo", args -> pages.add(AbstractScriptManager.text(args, 0)))
+                .method("dispose", args -> null)
+                .method("startQuest", args -> {
+                    if (args.length > 0) {
+                        checkEquals(500018L, AbstractScriptManager.number(args, 0, 1, 0xffffffffL), "Rooney opens the introduction quest");
+                        return true;
+                    }
+                    checkEquals(0, status[0], "Introduction script starts a fresh quest");
+                    status[0] = 1;
+                    return true;
+                })
+                .method("completeQuest", args -> {
+                    checkEquals(500018L, AbstractScriptManager.number(args, 0, 1, 0xffffffffL), "Script completes the introduction itself");
+                    checkEquals(1, status[0], "Only a started introduction is completed");
+                    status[0] = 2;
+                    return true;
+                })
+                .method("warp", args -> destination[0] = AbstractScriptManager.number(args, 0, 0, 999999999L));
+        AbstractScriptManager introduction = AbstractScriptManager.open(AbstractScriptManager.Kind.QUEST, "500018", "qm", api);
+        introduction.call("start", 1, 0, 0);
+        checkEquals("WZ summary 0", pages.get(0), "Introduction shows WZ text before the player accepts");
+        introduction.call("start", 0, tools.packets.NpcPackets.ACCEPT_DECLINE, 0);
+        checkEquals(0, status[0], "Declining leaves the introduction unstarted");
+        introduction.call("start", 1, 0, 0);
+        introduction.call("start", 1, tools.packets.NpcPackets.ACCEPT_DECLINE, 0);
+        checkEquals(2, status[0], "Accepting finishes the introduction and unlocks its WZ successors");
+        checkEquals("WZ summary 2", pages.get(pages.size() - 1), "Completed introduction shows its WZ summary");
+
+        AbstractScriptManager rooney = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, "900017", "cm", api);
+        rooney.call("start");
+        check(pages.get(pages.size() - 1).contains("#m91000000#"), "Rooney offers the Happyville warp");
+        inPeriod[0] = false;
+        rooney.call("action", 1, 0, 0);
+        checkEquals(0L, destination[0], "Rooney refuses a warp once the WZ event period ends");
+        inPeriod[0] = true;
+        rooney.call("start");
+        rooney.call("action", 1, 0, 0);
+        checkEquals(91000000L, destination[0], "Rooney warps to Happyville during the event");
+
+        AbstractScriptManager rupi = AbstractScriptManager.open(AbstractScriptManager.Kind.NPC, "900018", "cm", api);
+        rupi.call("start");
+        rupi.call("action", 1, 0, 0);
+        checkEquals(10002000L, destination[0], "Rupi returns the player to Ellinia");
     }
 
     private static void testCitizenshipCore() throws Exception {

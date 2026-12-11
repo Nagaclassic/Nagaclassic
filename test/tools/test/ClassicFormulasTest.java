@@ -473,6 +473,48 @@ public final class ClassicFormulasTest {
         checkEq(CashShopStore.CASH_ITEMS, coupon.rewards.get(0).type, "Outfit coupon goes into the CASH_ITEMS bag");
         checkEq(5680009, coupon.rewards.get(0).item.itemId, "Outfit coupon matches rolled item (Aura)");
         checkEq(CashShopStore.CASH_ITEMS, couponDb.rewardInventoryType, "Outfit coupon row written as CASH_ITEMS");
+
+        tools.data.input.SeekableLittleEndianAccessor field = Reflect.slea(tools.PacketIO.unhex(
+                "1301a806ce05030070ae4f000100000083010000000000000300000005000000"));
+        field.skip(10);
+        List<CashShopStore.CrateUse> fieldUses = parseCrateUses(field, 3, false, false);
+        checkEq(387, fieldUses.get(0).id, "Field crate cash serial");
+        checkEq(3, fieldUses.get(0).slot, "Field crate source slot");
+        checkEq(5, fieldUses.get(0).quantity, "Field crate quantity");
+
+        tools.data.input.SeekableLittleEndianAccessor shop = Reflect.slea(tools.PacketIO.unhex(
+                "ce03400170ae4f00010000008801000000000000000000000100000000"));
+        shop.skip(6);
+        List<CashShopStore.CrateUse> shopUses = parseCrateUses(shop, 0, true, true);
+        checkEq(392, shopUses.get(0).id, "Locker crate cash serial");
+        checkEq(0, shopUses.get(0).slot, "Locker crate position");
+        checkEq(1, shopUses.get(0).quantity, "Locker crate quantity");
+        checkEq(0, shop.available(), "Shop request consumed the trailing context byte");
+
+        FakeDb lockerDb = new FakeDb();
+        lockerDb.crateId = signature;
+        lockerDb.crateQuantity = 3;
+        CashShopStore.CrateReward lockerReward;
+        try (Connection c = lockerDb.connection()) {
+            lockerReward = (CashShopStore.CrateReward) Reflect.call("client.CashShopStore", "openCrate",
+                    Reflect.t(Connection.class, long.class, long.class, int.class, List.class, List.class, boolean.class, long.class),
+                    c, 9L, 1L, signature, java.util.Collections.singletonList(new CashShopStore.CrateUse(202L, 0, 2)),
+                    java.util.Arrays.asList(5680002, 5680011), true, 1000L);
+            c.commit();
+        }
+        checkEq(1, lockerDb.crateQuantity, "Opening twice reduces the persisted locker stack by two");
+        checkEq(0, lockerReward.sources.size(), "Locker has no character source slot to update");
+        checkEq(2, lockerReward.rewards.size(), "Two rewards for two crates");
+        checkEq(CashShopStore.CASH_ITEMS, lockerReward.rewards.get(0).type, "Locker coupon goes to character Cash tab");
+        checkTrue(lockerReward.rewards.get(0).slot != lockerReward.rewards.get(1).slot, "Batch rewards get distinct slots");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<CashShopStore.CrateUse> parseCrateUses(tools.data.input.SeekableLittleEndianAccessor reader,
+            int firstSlot, boolean shop, boolean locker) throws Exception {
+        return (List<CashShopStore.CrateUse>) Reflect.call("server.CashCrates", "readUses",
+                Reflect.t(tools.data.input.SeekableLittleEndianAccessor.class, int.class, boolean.class, boolean.class),
+                reader, firstSlot, shop, locker);
     }
 
     private static void testBeautyCoupons() throws Exception {

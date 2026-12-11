@@ -7,11 +7,10 @@ import client.MapleClient;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.AbstractMaplePacketHandler;
-import net.SendOpcode;
 import net.server.channel.ClassicGameSession;
 import server.CashCrateFactory;
+import server.CashCrates;
 import tools.data.input.SeekableLittleEndianAccessor;
-import tools.data.output.PacketWriter;
 import tools.packets.InventoryPackets;
 import tools.packets.StatPackets;
 
@@ -23,7 +22,6 @@ public final class UseCashItemHandler extends AbstractMaplePacketHandler {
 
     // Same logger name as before the move, so existing log filters keep matching.
     private static final Logger LOG = Logger.getLogger(ClassicGameSession.class.getName());
-    private static final int USE_REJECTED = 0x3f;
 
     @Override
     public void handlePacket(SeekableLittleEndianAccessor slea, MapleClient c) {
@@ -43,36 +41,13 @@ public final class UseCashItemHandler extends AbstractMaplePacketHandler {
                         return true;
                     default:
                         if (CashCrateFactory.isCrate(itemId)) {
-                            openCrate(c, itemId, slot, slea.available() == 0);
+                            CashCrates.openFromInventory(c.getPlayer().getRecord(), itemId, slot, slea, c.getSender());
                             return true;
                         }
                         return false;
                 }
             }
         });
-    }
-
-    /** Rolls a Classic crate reward from {@link CashCrateFactory}, persists it, and sends bag updates. */
-    private static void openCrate(MapleClient c, int itemId, int slot, boolean wellFormed) throws Exception {
-        CashShopStore.CrateReward result = null;
-        if (wellFormed) {
-            try {
-                CashCrateFactory.Entry rolled = CashCrateFactory.roll(itemId);
-                result = CashShopStore.openCrate(c.getPlayer().getRecord().accountId, c.getPlayer().getRecord().id, itemId, slot, rolled.itemId);
-            } catch (CashShopStore.Rejected | IllegalArgumentException denied) {
-                // Stale slot, expired crate or full Cash Equipment bag: notify refusal below.
-            } catch (Exception failure) {
-                LOG.log(Level.WARNING, "Cash crate opening could not be completed", failure);
-            }
-        }
-        if (result == null) {
-            c.announce(new PacketWriter().opcode(SendOpcode.CASH_ITEM_USE_FAILED).u8(0).u8(USE_REJECTED)
-                    .u32(itemId).u32(0).bytes(), "local_cash_crate_rejected");
-            return;
-        }
-        c.getPlayer().reloadRecord();
-        c.announce(InventoryPackets.quantityChanged(result.sources.get(0)), "local_cash_crate_consumed");
-        c.announce(InventoryPackets.cashItemAdded(result.rewards.get(0)), "local_cash_crate_reward");
     }
 
     /** Resets the ability or skill points and consumes the scroll; always answers, also a refused or malformed use. */

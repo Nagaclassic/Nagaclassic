@@ -19,6 +19,7 @@ public final class QuestConversationData {
         api.method("getQuestName", args -> data(args).name());
         api.method("getQuestSummary", QuestConversationData::summary);
         api.method("getQuestDialogue", QuestConversationData::dialogue);
+        api.method("isQuestInPeriod", args -> data(args).isInPeriod());
         api.method("getQuestStatus", args -> status(session, args));
         api.method("startQuest", args -> QuestScriptManager.start(session.getPlayer().getClient(), data(args).id, npc));
         api.method("completeQuest", args -> QuestScriptManager.end(session.getPlayer().getClient(), data(args).id, npc));

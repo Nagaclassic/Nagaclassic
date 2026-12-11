@@ -268,14 +268,17 @@ public final class CashShopStore {
         }
         return openCrate(connection, accountId, characterId, sourceItemId,
                 Collections.singletonList(new CrateUse(source.id, slot, 1)),
-                Collections.singletonList(rewardItemId), now);
+                Collections.singletonList(rewardItemId), false, now);
     }
 
-    public static CrateReward openCrate(CharacterStore.Stored character, int sourceItemId, List<CrateUse> uses, List<Integer> rewardItemIds) throws Exception {
-        return inTransaction(connection -> openCrate(connection, character.accountId, character.id, sourceItemId, uses, rewardItemIds, System.currentTimeMillis()));
+    public static CrateReward openCrate(CharacterStore.Stored character, int sourceItemId, List<CrateUse> uses,
+            List<Integer> rewardItemIds, boolean fromLocker) throws Exception {
+        return inTransaction(connection -> openCrate(connection, character.accountId, character.id, sourceItemId,
+                uses, rewardItemIds, fromLocker, System.currentTimeMillis()));
     }
 
-    static CrateReward openCrate(Connection connection, long accountId, long characterId, int sourceItemId, List<CrateUse> uses, List<Integer> rewardItemIds, long now) throws SQLException, Rejected {
+    static CrateReward openCrate(Connection connection, long accountId, long characterId, int sourceItemId,
+            List<CrateUse> uses, List<Integer> rewardItemIds, boolean fromLocker, long now) throws SQLException, Rejected {
         if (connection.getAutoCommit()) {
             throw new IllegalArgumentException("Crate opening needs a transaction");
         }
@@ -285,8 +288,10 @@ public final class CashShopStore {
         Set<Long> serials = new HashSet<>();
         int total = 0;
         for (CrateUse use : uses) {
-            checkSlot(CASH_ITEMS, use.slot);
-            if (!serials.add(use.id) || use.quantity < 1 || use.quantity > 5) {
+            if (!fromLocker) {
+                checkSlot(CASH_ITEMS, use.slot);
+            }
+            if (use.id <= 0 || fromLocker && use.slot != 0 || !serials.add(use.id) || use.quantity < 1 || use.quantity > 5) {
                 throw new Rejected(Rejection.ITEM);
             }
             total += use.quantity;
@@ -305,11 +310,21 @@ public final class CashShopStore {
         lockCharacter(connection, accountId, characterId);
         List<Item> sources = new ArrayList<>(uses.size());
         for (CrateUse use : uses) {
-            Item item = findBagItem(connection, accountId, characterId, use.id, sourceItemId, CASH_ITEMS, use.slot, now);
+            Item item = fromLocker ? lockLockerCrate(connection, accountId, use.id, sourceItemId, now)
+                    : findBagItem(connection, accountId, characterId, use.id, sourceItemId, CASH_ITEMS, use.slot, now);
             if (use.quantity > item.quantity) {
                 throw new Rejected(Rejection.ITEM);
             }
             sources.add(item);
+        }
+        List<BagItem> updated = new ArrayList<>(uses.size());
+        for (int i = 0; i < uses.size(); i++) {
+            CrateUse use = uses.get(i);
+            if (fromLocker) {
+                setRemainingQuantity(connection, sources.get(i), sources.get(i).quantity - use.quantity);
+            } else {
+                updated.add(decrementBagItem(connection, characterId, sources.get(i), CASH_ITEMS, use.slot, use.quantity));
+            }
         }
         Map<Integer, Iterator<Integer>> slotsByType = new HashMap<>();
         for (Map.Entry<Integer, Integer> need : needed.entrySet()) {
@@ -329,12 +344,25 @@ public final class CashShopStore {
             insertBagItem(connection, characterId, reward.id, type, slot);
             rewards.add(new BagItem(reward, type, slot));
         }
-        List<BagItem> updated = new ArrayList<>(uses.size());
-        for (int i = 0; i < uses.size(); i++) {
-            CrateUse use = uses.get(i);
-            updated.add(decrementBagItem(connection, characterId, sources.get(i), CASH_ITEMS, use.slot, use.quantity));
-        }
         return new CrateReward(updated, rewards);
+    }
+
+    private static Item lockLockerCrate(Connection connection, long accountId, long id, int template, long now) throws SQLException, Rejected {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT " + ITEM_COLUMNS + " FROM inventoryitems l WHERE "
+                + UNCLAIMED + " AND l.accountid=? AND l.inventoryitemid=? AND l.itemid=? AND l.inventorytype=? AND l.position=0"
+                + " AND (l.expiration=0 OR l.expiration>?) FOR UPDATE")) {
+            statement.setLong(1, accountId);
+            statement.setLong(2, id);
+            statement.setInt(3, template);
+            statement.setInt(4, CASH_ITEMS);
+            statement.setLong(5, now);
+            try (ResultSet row = statement.executeQuery()) {
+                if (!row.next()) {
+                    throw new Rejected(Rejection.ITEM);
+                }
+                return item(row, accountId);
+            }
+        }
     }
 
     private static Item grantCrateItem(Connection connection, long accountId, int templateId, int type) throws SQLException {
@@ -567,6 +595,12 @@ public final class CashShopStore {
         if (remaining == 0) {
             deleteBagItem(connection, characterId, item.id, type, slot);
         }
+        setRemainingQuantity(connection, item, remaining);
+        Item updated = new Item(item.id, item.accountId, item.serial, item.itemId, remaining, item.sender, item.expiresMs, item.petLifeMs);
+        return new BagItem(updated, type, slot);
+    }
+
+    private static void setRemainingQuantity(Connection connection, Item item, int remaining) throws SQLException, Rejected {
         // A spent final unit keeps the original purchase row for commodity limits.
         try (PreparedStatement statement = connection.prepareStatement("UPDATE inventoryitems SET quantity=?,consumed=? WHERE inventoryitemid=?" + " AND cash=TRUE")) {
             statement.setInt(1, Math.max(1, remaining));
@@ -576,8 +610,6 @@ public final class CashShopStore {
                 throw new Rejected(Rejection.ITEM);
             }
         }
-        Item updated = new Item(item.id, item.accountId, item.serial, item.itemId, remaining, item.sender, item.expiresMs, item.petLifeMs);
-        return new BagItem(updated, type, slot);
     }
 
     private static Item findBagItem(Connection connection, long accountId, long characterId, long itemId, int templateId, int type, int slot, long now) throws SQLException, Rejected {
