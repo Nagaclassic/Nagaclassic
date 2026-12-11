@@ -110,6 +110,35 @@ public final class GuildStore {
         }
     }
 
+    /** What other players see of a character's guild: name, emblem and the paid Guild Tag that shows them. */
+    public static final class NameTag {
+
+        public static final NameTag NONE = new NameTag(0, "", 0, 0, 0, 0, 0);
+
+        public final int guildId, logoBG, logoBGColor, logo, logoColor;
+        public final String name;
+        public final long tagExpiresMillis;
+
+        private NameTag(int guildId, String name, int logoBG, int logoBGColor, int logo, int logoColor, long tagExpiresMillis) {
+            this.guildId = guildId;
+            this.name = name;
+            this.logoBG = logoBG;
+            this.logoBGColor = logoBGColor;
+            this.logo = logo;
+            this.logoColor = logoColor;
+            this.tagExpiresMillis = tagExpiresMillis;
+        }
+
+        public static NameTag of(Guild guild) {
+            return guild == null ? NONE : new NameTag(guild.id, guild.name, guild.logoBG, guild.logoBGColor, guild.logo,
+                    guild.logoColor, guild.tagExpiresMillis);
+        }
+
+        public boolean shown(long nowMillis) {
+            return guildId != 0 && tagExpiresMillis > nowMillis;
+        }
+    }
+
     /** Outcome of a change: the guild, the new meso amount (-1 = unchanged), or the client's result code. */
     public static final class Change {
 

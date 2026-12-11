@@ -19,7 +19,7 @@ public final class GuildPackets {
     private static final int GUILD_INFO = 0x00, MEMBER_JOINED = 0x01, MEMBER_LEFT = 0x02, RANK_CHANGED = 0x03,
             MASTER_CHANGED = 0x04, RANKS_CHANGED = 0x05, NOTICES_CHANGED = 0x06, EMBLEM_CHANGED = 0x07,
             CAPACITY_CHANGED = 0x08, DISSOLVED = 0x09, MEMBER_ONLINE = 0x0A, MEMBER_OFFLINE = 0x0B,
-            INVITE = 0x0D, INVITE_DECLINED = 0x0E, REQUEST_FAILED = 0x10, INVITED = 0x11, CONTRACT = 0x13,
+            INVITE = 0x0D, INVITE_DECLINED = 0x0E, REQUEST_DONE = 0x0F, REQUEST_FAILED = 0x10, INVITED = 0x11, CONTRACT = 0x13,
             TAG_CHANGED = 0x16, EMBLEM_COMPARE = 0x18;
 
     /**
@@ -144,6 +144,14 @@ public final class GuildPackets {
     /** Contract 7: guild tag for some days. */
     public static byte[] tagContract(String name, long fee, int days) {
         return header(CONTRACT).u8(CONTRACT_TAG).text(name).u64(fee).u32(days).bytes();
+    }
+
+    /**
+     * Subtype 0x0F: request (C2S subtype) finished. Signing a contract locks the guild windows (0x140275D50 adds 9 to
+     * the UI wait set); only 0x09, 0x0F and 0x10 release it (0x140266ED0), so every successful request ends with this.
+     */
+    public static byte[] requestDone(int request) {
+        return header(REQUEST_DONE).u8(request).u8(0).bytes();
     }
 
     /** Subtype 0x10: request (C2S subtype) failed with a result code of GuildStore (chat message). */

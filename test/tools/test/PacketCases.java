@@ -298,8 +298,10 @@ final class PacketCases {
 
     private static void player(Map<String, Callable<byte[]>> c) {
         Class<?> stored = type("client.CharacterStore$Stored");
-        c.put("player.enter", () -> bytes(PLAYER, "enter", t(stored, I, I, I, I), stored(42L), -10, 200, 15, 4));
-        c.put("player.enter.escapedId", () -> bytes(PLAYER, "enter", t(stored, I, I, I, I), stored(62L), 0, 0, 0, 5));
+        Class<?> guild = type("client.GuildStore$NameTag");
+        Object noGuild = client.GuildStore.NameTag.NONE;
+        c.put("player.enter", () -> bytes(PLAYER, "enter", t(stored, guild, I, I, I, I), stored(42L), noGuild, -10, 200, 15, 4));
+        c.put("player.enter.escapedId", () -> bytes(PLAYER, "enter", t(stored, guild, I, I, I, I), stored(62L), noGuild, 0, 0, 0, 5));
         c.put("player.leave", () -> bytes(PLAYER, "leave", t(L), 42L));
         c.put("player.movement", () -> bytes(MOVEMENT, MOVEMENT_METHOD, t(L, type(MOVEMENT_TYPE)), 42L,
                 make(MOVEMENT_TYPE, t(I, I, I, I, Z, Z, B), 1, 2, 3, 4, true, true, new byte[] { 9, 8, 7, 6 })));

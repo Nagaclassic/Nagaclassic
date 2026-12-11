@@ -56,6 +56,9 @@ final class SocialCases {
         // Guild (0x00AA): record with an online master and an offline member, contracts, results.
         c.put("guild.info", () -> tools.packets.GuildPackets.guildInfo(guild(), id -> id == 42L, 1766000000000L));
         c.put("guild.info.tagExpired", () -> tools.packets.GuildPackets.guildInfo(guild(), id -> false, 1800000000000L));
+        c.put("guild.nameTag", () -> tools.packets.FieldPackets.guildNameTag(42L, client.GuildStore.NameTag.of(guild()), 1766000000000L));
+        c.put("guild.nameTag.none", () -> tools.packets.FieldPackets.guildNameTag(42L, client.GuildStore.NameTag.NONE, 1766000000000L));
+        c.put("guild.requestDone", () -> tools.packets.GuildPackets.requestDone(0));
         c.put("guild.emblemChanged", () -> tools.packets.GuildPackets.emblemChanged(guild(), "Walker"));
         c.put("guild.memberOnline", () -> tools.packets.GuildPackets.memberOnline(62L));
         c.put("guild.memberOffline", () -> tools.packets.GuildPackets.memberOffline(62L, 1765000000000L));

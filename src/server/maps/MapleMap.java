@@ -202,7 +202,7 @@ public class MapleMap {
     private static void show(MapleCharacter viewer, MapleCharacter peer) throws IOException {
         if (!viewer.getVisiblePlayers().contains(peer)) {
             java.awt.Point position = peer.getPosition();
-            viewer.announce(FieldPackets.enter(peer.getRecord(), position.x, position.y,
+            viewer.announce(FieldPackets.enter(peer.getRecord(), peer.getGuildNameTag(), position.x, position.y,
                     peer.getFoothold(), peer.getStance()), "local_player_enter");
             viewer.getVisiblePlayers().add(peer);
             // The enter packet carries no temporary stats (FieldPackets.NO_TEMPORARY_STATS): the peer's active

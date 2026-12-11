@@ -3,6 +3,7 @@ package tools.packets;
 
 import client.CharacterStore;
 import client.ClassicCharacterRecord;
+import client.GuildStore;
 import java.io.IOException;
 import net.SendOpcode;
 import net.server.channel.ClassicPlayerMovement;
@@ -67,23 +68,40 @@ public final class FieldPackets {
         w.text("").text("").u32(0).u32(0).u8(0).u32(0).u32(0).text("").u32(0).text("").u32(0);
     }
 
+    /**
+     * Another player's guild changed: 0x02B5 (0x142842410) reads the character, then the same guild fields as the
+     * enter packet and redraws the name tag.
+     */
+    public static byte[] guildNameTag(long characterId, GuildStore.NameTag guild, long nowMillis) {
+        PacketWriter out = new PacketWriter().opcode(SendOpcode.PLAYER_GUILD_NAME_TAG).u32(characterId);
+        return writeGuild(out, guild, nowMillis).bytes();
+    }
+
+    /**
+     * Guild id, name and emblem (background, colour, mark, colour), then whether the Guild Tag shows them under the
+     * character (0x14283B440 +4616; the name tag draws guild name and emblem only while it is set). MSCW 3.0.0 reads
+     * this byte, 18.11 (0x1429DB0A0) does not; without it every later field shifts and the client crashes.
+     */
+    private static PacketWriter writeGuild(PacketWriter out, GuildStore.NameTag guild, long nowMillis) {
+        out.u32(guild.guildId).text(guild.name);
+        out.u16(guild.logoBG).u8(guild.logoBGColor).u16(guild.logo).u8(guild.logoColor);
+        return out.u8(guild.shown(nowMillis) ? 1 : 0);
+    }
+
     private static final byte[] NO_TEMPORARY_STATS = new byte[147];
 
     private static final byte[] NO_FIELD_ATTACHMENTS = new byte[75];
 
-    public static byte[] enter(CharacterStore.Stored character, int x, int y, int foothold, int stance) {
+    public static byte[] enter(CharacterStore.Stored character, GuildStore.NameTag guild, int x, int y, int foothold,
+                               int stance) {
         PacketWriter out = new PacketWriter().opcode(SendOpcode.PLAYER_ENTER_FIELD).u32(character.accountId);
         // A leading zero escapes character IDs divisible by 31 in the native pool reader.
         if (character.id % 31 == 0) out.u32(0);
         out.u32(character.id).u32(0);
 
         // The remote initializer always reads the empty social metadata and status fields.
-        out.u32(character.level).text(character.name).text("").u32(0).text("");
-        // Guild emblem: background, background colour, mark, mark colour.
-        out.u16(0).u8(0).u16(0).u8(0);
-        // MSCW 3.0.0 reads one more byte right after the emblem (0x14283B440, stored at +4616); 18.11 (0x1429DB0A0)
-        // does not. Without it every later field shifts by one byte and the client crashes when it sees another player.
-        out.u8(0);
+        out.u32(character.level).text(character.name).text("");
+        writeGuild(out, guild, System.currentTimeMillis());
         // 06.11 2A892C4/2A892D2 read two DWORDs here; the 18.11 initializer 29DB0A0 reads none.
         if (constants.ServerConstants.getClientBuild() < 20261118) out.u32(0).u32(0);
         out.u8(0).u32(0).u32(0).u8(0).u32(0).u8(0);

@@ -54,6 +54,7 @@ public class MapleCharacter implements MapleMapObject {
 
     private final MapleClient client;
     private volatile CharacterStore.Stored record;
+    private volatile GuildStore.NameTag guildNameTag = GuildStore.NameTag.NONE;
     private volatile long expActivityNanos = server.life.MapleMonster.PartyExperience.NO_ACTIVITY;
 
     /** Accepted attack, damage taken or skill use; walking and automatic buff/DoT ticks do not count. */
@@ -148,6 +149,15 @@ public class MapleCharacter implements MapleMapObject {
      * The latest committed character record, for the stores that take it. After /gmoff it carries no GM flag,
      * so every check that reads Stored.gameMaster (quest requirements, chat) sees a player.
      */
+    /** The guild other players see in the enter packet; set by MapleGuild on login and on every guild change. */
+    public GuildStore.NameTag getGuildNameTag() {
+        return guildNameTag;
+    }
+
+    public void setGuildNameTag(GuildStore.NameTag guildNameTag) {
+        this.guildNameTag = guildNameTag;
+    }
+
     public CharacterStore.Stored getRecord() {
         return gmDisabled ? record.withoutGameMaster() : record;
     }

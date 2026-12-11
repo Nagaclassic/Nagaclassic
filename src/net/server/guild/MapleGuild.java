@@ -3,6 +3,7 @@ package net.server.guild;
 
 import client.CharacterStore;
 import client.GuildStore;
+import client.MapleCharacter;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -11,7 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import net.server.channel.ClassicGameSession;
 import net.server.world.World;
+import server.maps.MapleMap;
 import tools.DatabaseConnection;
+import tools.packets.FieldPackets;
 import tools.packets.GuildPackets;
 import tools.packets.SocialPackets;
 import tools.packets.StatPackets;
@@ -197,6 +200,7 @@ public final class MapleGuild {
             GuildStore.Guild guild = GuildStore.load(change.guildId);
             session.sendSocial(GuildPackets.guildInfo(guild, MapleGuild::isOnline, System.currentTimeMillis()),
                     "local_guild_created");
+            refreshNameTags(guild);
         }
         return true;
     }
@@ -207,8 +211,14 @@ public final class MapleGuild {
             return false;
         }
         long id = session.currentCharacter().id;
+        GuildStore.Guild before = GuildStore.load(GuildStore.guildId(id));
         if (change(session, REQUEST_DISSOLVE, c -> GuildStore.dissolve(c, id)) != null) {
             session.sendSocial(GuildPackets.dissolved(), "local_guild_dissolved");
+            if (before != null) {
+                for (GuildStore.Member member : before.members) {
+                    refreshNameTag(member.id, null);
+                }
+            }
         }
         return true;
     }
@@ -240,6 +250,7 @@ public final class MapleGuild {
         if (change != null) {
             GuildStore.Guild guild = GuildStore.load(change.guildId);
             broadcast(guild, 0, GuildPackets.tagChanged(guild, System.currentTimeMillis()), "local_guild_tag");
+            refreshNameTags(guild);
         }
         return true;
     }
@@ -298,6 +309,7 @@ public final class MapleGuild {
         GuildStore.Guild guild = GuildStore.load(change.guildId);
         session.sendSocial(GuildPackets.emblemChanged(guild, ""), "local_guild_emblem");
         broadcast(guild, id, GuildPackets.emblemChanged(guild, session.currentCharacter().name), "local_guild_emblem");
+        refreshNameTags(guild);
         return guild;
     }
 
@@ -393,6 +405,7 @@ public final class MapleGuild {
         GuildStore.Guild guild = GuildStore.load(guildId);
         session.sendSocial(GuildPackets.guildInfo(guild, MapleGuild::isOnline, System.currentTimeMillis()), "local_guild_joined");
         broadcast(guild, self.id, GuildPackets.memberJoined(guild.member(self.id), true), "local_guild_member_joined");
+        refreshNameTag(self.id, guild);
         GuildStore.touch(self.id, ACTIVE_MIN_LEVEL);
         return true;
     }
@@ -405,6 +418,7 @@ public final class MapleGuild {
             byte[] packet = GuildPackets.memberLeft(id, false);
             session.sendSocial(packet, "local_guild_left");
             broadcast(GuildStore.load(change.guildId), id, packet, "local_guild_member_left");
+            refreshNameTag(id, null);
         }
         return true;
     }
@@ -420,6 +434,7 @@ public final class MapleGuild {
                 sendPeer(target, packet, "local_guild_expelled");
             }
             broadcast(GuildStore.load(change.guildId), 0, packet, "local_guild_member_expelled");
+            refreshNameTag(targetId, null);
         }
         return true;
     }
@@ -515,6 +530,7 @@ public final class MapleGuild {
         }
         session.sendSocial(GuildPackets.guildInfo(guild, MapleGuild::isOnline, now), "local_guild_info");
         broadcast(guild, id, GuildPackets.memberOnline(id), "local_guild_member_online");
+        refreshNameTag(id, guild);
     }
 
     public static void loggedOff(ClassicGameSession session) {
@@ -570,11 +586,33 @@ public final class MapleGuild {
         if (change.meso >= 0) {
             session.getSend().packet(StatPackets.meso(change.meso, false), "local_meso");
         }
+        session.sendSocial(GuildPackets.requestDone(request), "local_guild_done");
         return change;
     }
 
     private static void fail(ClassicGameSession session, int request, int code) throws IOException {
         session.sendSocial(GuildPackets.requestFailed(request, code), "local_guild_failed");
+    }
+
+    private static void refreshNameTags(GuildStore.Guild guild) {
+        for (GuildStore.Member member : guild.members) {
+            refreshNameTag(member.id, guild);
+        }
+    }
+
+    /** Stores what other players see of an online character's guild (null = none) and redraws it on its map. */
+    private static void refreshNameTag(long characterId, GuildStore.Guild guild) {
+        ClassicGameSession peer = World.getInstance(0).getGameSession(characterId);
+        MapleCharacter player = peer == null ? null : peer.getPlayer();
+        if (player == null) {
+            return;
+        }
+        GuildStore.NameTag tag = GuildStore.NameTag.of(guild);
+        player.setGuildNameTag(tag);
+        MapleMap map = player.getMap();
+        if (map != null) {
+            map.broadcastMessage(player, FieldPackets.guildNameTag(characterId, tag, System.currentTimeMillis()), false);
+        }
     }
 
     private static boolean isOnline(long characterId) {

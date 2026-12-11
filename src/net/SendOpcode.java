@@ -67,6 +67,7 @@ public enum SendOpcode implements Opcode {
     FIELD_CHAT(0x0229),
     PET_VISIBILITY(0x0279),
     PLAYER_MOVE(0x0295),
+    PLAYER_GUILD_NAME_TAG(0x02B5),
     MOB_ENTER_FIELD(0x03BC),
     MOB_CONTROLLER(0x03C8),
     MOB_LEAVE_FIELD(0x03C7),
