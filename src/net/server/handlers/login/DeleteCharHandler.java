@@ -5,6 +5,8 @@ import client.CharacterStore;
 import client.MapleClient;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import net.AbstractMaplePacketHandler;
 import tools.data.input.SeekableLittleEndianAccessor;
 import tools.packets.LoginPackets;
@@ -13,6 +15,8 @@ import tools.packets.LoginPackets;
  * DELETE_CHAR: deletes a character of the account.
  */
 public final class DeleteCharHandler extends AbstractMaplePacketHandler {
+
+    private static final Logger LOG = Logger.getLogger(DeleteCharHandler.class.getName());
 
     @Override
     public void handlePacket(SeekableLittleEndianAccessor slea, MapleClient c) {
@@ -34,9 +38,14 @@ public final class DeleteCharHandler extends AbstractMaplePacketHandler {
             c.setCreationOpen(false);
             c.setCheckedName("");
             if (error != null) {
+                // The console log keeps the reason; the client only shows its generic status-6 message.
+                LOG.log(Level.WARNING, "Character " + characterId + " of account " + c.getAccID() + " could not be deleted", error);
                 c.record("character_delete_failed_sql_state=" + error.getSQLState()
                         + " error=" + error.getErrorCode());
-            } else if (deleted) {
+            } else if (!deleted) {
+                LOG.warning("Character " + characterId + " of account " + c.getAccID()
+                        + " was not deleted: not on this account, or the guild master of a guild");
+            } else {
                 c.record("deleted_character_id=" + characterId);
             }
             return true;
