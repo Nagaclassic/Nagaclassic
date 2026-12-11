@@ -79,7 +79,11 @@ public final class FieldPackets {
 
         // The remote initializer always reads the empty social metadata and status fields.
         out.u32(character.level).text(character.name).text("").u32(0).text("");
+        // Guild emblem: background, background colour, mark, mark colour.
         out.u16(0).u8(0).u16(0).u8(0);
+        // MSCW 3.0.0 reads one more byte right after the emblem (0x14283B440, stored at +4616); 18.11 (0x1429DB0A0)
+        // does not. Without it every later field shifts by one byte and the client crashes when it sees another player.
+        out.u8(0);
         // 06.11 2A892C4/2A892D2 read two DWORDs here; the 18.11 initializer 29DB0A0 reads none.
         if (constants.ServerConstants.getClientBuild() < 20261118) out.u32(0).u32(0);
         out.u8(0).u32(0).u32(0).u8(0).u32(0).u8(0);
