@@ -550,11 +550,17 @@ public final class MapleGuild {
     /** Runs one change in a transaction; a refusal is sent as the request's failure code and returns null. */
     private static GuildStore.Change change(ClassicGameSession session, int request, Task task) throws Exception {
         GuildStore.Change[] result = new GuildStore.Change[1];
-        synchronized (session) {
-            DatabaseConnection.inOptionalTransaction(c -> {
-                result[0] = task.run(c);
-                return result[0].ok() ? result[0] : null;
-            });
+        try {
+            synchronized (session) {
+                DatabaseConnection.inOptionalTransaction(c -> {
+                    result[0] = task.run(c);
+                    return result[0].ok() ? result[0] : null;
+                });
+            }
+        } catch (SQLException failure) {
+            // The open contract or window waits for an answer; without one the client stays locked.
+            fail(session, request, GuildStore.TRY_AGAIN);
+            throw failure;
         }
         GuildStore.Change change = result[0];
         if (!change.ok()) {
