@@ -30,8 +30,7 @@ import server.MapleShopItem;
 import tools.data.output.PacketWriter;
 
 /**
- * Classic NPC shop packets verified against Localhost_v2.0.0.exe (0x055E OPEN_NPC_SHOP,
- * 0x055F CONFIRM_SHOP_TRANSACTION).
+ * Classic NPC shop packets for MSCW 3.0.0 (0x0553 OPEN_NPC_SHOP, 0x0554 CONFIRM_SHOP_TRANSACTION).
  */
 public final class ShopPackets {
 
@@ -46,7 +45,7 @@ public final class ShopPackets {
     private ShopPackets() {
     }
 
-    /** Encodes CShopDlg::OnPacket OpenShop (0x055E) for one shop's item list. */
+    /** Encodes CShopDlg::OnPacket OpenShop (0x0553) for one shop's item list. */
     public static byte[] openShop(int npcId, List<MapleShopItem> items, MapleItemInformationProvider ii) throws IOException {
         PacketWriter w = new PacketWriter()
                 .opcode(SendOpcode.OPEN_NPC_SHOP)
@@ -100,7 +99,8 @@ public final class ShopPackets {
                 .u16(0)
                 .u8(0)
                 .u64(0)
-                .u64(0)
+                // The client drops rows whose sale end (item + 0xA4) precedes its current time.
+                .u64(InventoryPackets.PERMANENT_EXPIRATION)
                 .u32(0)
                 .u16(0)
                 .u8(0)
@@ -126,7 +126,7 @@ public final class ShopPackets {
         w.u16(maxPerSlot).u8(0).u8(0);
     }
 
-    /** Transaction result on 0x055F after a successful buy (code 0x00). */
+    /** Transaction result on 0x0554 after a successful buy (code 0x00). */
     public static byte[] confirmBuy(int itemId) {
         return new PacketWriter()
                 .opcode(SendOpcode.CONFIRM_SHOP_TRANSACTION)
@@ -138,7 +138,7 @@ public final class ShopPackets {
     }
 
     /**
-     * Transaction result on 0x055F (0x02 mesos, 0x03 inventory full, 0x08 error + u32, 0x10 silent unlock).
+     * Transaction result on 0x0554 (0x02 mesos, 0x03 inventory full, 0x08 error + u32, 0x10 silent unlock).
      * Localhost_v2.0.0.exe 0x1FA0B10 (Decode1 0x773BF0, Decode4 0x773D30): code 0x08 reads a u32 value (0 for NPC shops).
      */
     public static byte[] confirm(int code) {
@@ -151,7 +151,7 @@ public final class ShopPackets {
         return w.bytes();
     }
 
-    /** 0x055F code 0x27 (18.11 0x141FA0B10:752): u32 townId; "[Temp][Todo] %s citizenship required." */
+    /** 0x0554 code 0x27 (18.11 0x141FA0B10:752): u32 townId; "[Temp][Todo] %s citizenship required." */
     public static byte[] citizenshipRequired(int townId) {
         return new PacketWriter()
                 .opcode(SendOpcode.CONFIRM_SHOP_TRANSACTION)
@@ -160,7 +160,7 @@ public final class ShopPackets {
                 .bytes();
     }
 
-    /** 0x055F code 0x28 (18.11 0x141FA0B10:776): u32 townId, u32 grade; "%s Citizenship grade %d or higher required." */
+    /** 0x0554 code 0x28 (18.11 0x141FA0B10:776): u32 townId, u32 grade; "%s Citizenship grade %d or higher required." */
     public static byte[] citizenshipGradeRequired(int townId, int grade) {
         return new PacketWriter()
                 .opcode(SendOpcode.CONFIRM_SHOP_TRANSACTION)

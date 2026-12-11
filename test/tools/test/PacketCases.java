@@ -212,6 +212,9 @@ final class PacketCases {
         c.put("world.citizenshipGradeUpdate", () -> bytes(NPC, "citizenshipGradeUpdate", t(I, I, I, L), 229, 1, 10, 42L));
         c.put("world.citizenshipContractResult.ok", () -> bytes(NPC, "citizenshipContractResult", t(I, Z), 229, true));
         c.put("shop.confirmError", () -> bytes("tools.packets.ShopPackets", "confirm", t(I), 0x08));
+        c.put("shop.open", () -> tools.packets.ShopPackets.openShop(410, Collections.singletonList(
+                new server.MapleShopItem(410, 1002000, 800, 1, 0, 0, 0, 0, 0)),
+                server.MapleItemInformationProvider.getInstance()));
         c.put("shop.citizenshipRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipRequired", t(I), 1));
         c.put("shop.citizenshipGradeRequired", () -> bytes("tools.packets.ShopPackets", "citizenshipGradeRequired", t(I, I), 2, 5));
     }

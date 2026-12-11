@@ -285,6 +285,15 @@ public final class ShopAndPqTest {
             checkEquals(0, buf.getShort() & 0xffff, "Empty shopTag");
             buf.getInt();
             checkEquals(3, buf.getShort() & 0xffff, "Item count");
+            for (MapleShopItem entry : entries) {
+                int row = buf.position();
+                checkEquals(entry.itemId, buf.getInt(row + 8), "Shop item ID");
+                checkEquals(0, buf.get(row + 116), "Shop item visibility flag");
+                checkEquals(0L, buf.getLong(row + 117), "Shop item sale start");
+                checkEquals(150_842_304_000_000_000L, buf.getLong(row + 125), "Shop item sale end");
+                buf.position(row + (ii.isRechargeable(entry.itemId) ? 197 : 191));
+            }
+            checkEquals(0, buf.remaining(), "Shop rows consumed the entire packet");
             byte[] unitBytes = new byte[8];
             ByteBuffer.wrap(unitBytes).order(ByteOrder.LITTLE_ENDIAN).putDouble(0.3);
             check(indexOf(pkt, unitBytes) > 0, "Rechargeable double unitPrice(0.3) encoded in OpenShop");
