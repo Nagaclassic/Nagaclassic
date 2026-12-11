@@ -449,6 +449,8 @@ public final class ClassicFormulasTest {
         checkEq(1702024, opened.rewards.get(0).item.itemId, "Reward item matches rolled item (Blazing Sword)");
         checkTrue(db.rewardInserted && db.rewardItemId == 1702024, "Reward item inserted into bag slot");
         checkEq(CashShopStore.CASH_EQUIPMENT, db.rewardInventoryType, "Equip reward row written as CASH_EQUIPMENT");
+        checkEq(1000L + 90L * 86_400_000L, db.rewardExpiration, "Crate reward expires after 90 days");
+        checkEq(1000L + 90L * 86_400_000L, opened.rewards.get(0).item.expiresMs, "Crate reward carries its 90-day expiry");
 
         int signature = CashCrateFactory.SIGNATURE_STYLE_COLLECTION;
         checkEq(5680002, CashCrateFactory.roll(signature, 0.0).itemId, "Signature box first roll (Frieren 0.00%)");
@@ -605,6 +607,7 @@ public final class ClassicFormulasTest {
         boolean refillAtLock, accountLocked, characterLocked;
         int crateId, crateQuantity, crateSlot, rewardItemId;
         int rewardInventoryType;
+        long rewardExpiration;
         boolean rewardInserted;
 
         Connection connection() {
@@ -783,9 +786,8 @@ public final class ClassicFormulasTest {
             }
             if (sql.startsWith("INSERT INTO inventoryitems(accountid,sn,itemid")) {
                 rewardItemId = ((Number) params.get(2)).intValue();
-                if (params.containsKey(3)) {
-                    rewardInventoryType = ((Number) params.get(3)).intValue();
-                }
+                rewardExpiration = ((Number) params.get(3)).longValue();
+                rewardInventoryType = ((Number) params.get(4)).intValue();
                 return 1;
             }
             if (sql.startsWith("UPDATE inventoryitems SET characterid=?,inventorytype=?,position=?")) {

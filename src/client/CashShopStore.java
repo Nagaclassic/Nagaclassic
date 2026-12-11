@@ -339,7 +339,7 @@ public final class CashShopStore {
         List<BagItem> rewards = new ArrayList<>(total);
         for (int i = 0; i < total; i++) {
             int type = inventoryType(rewardItemIds.get(i));
-            Item reward = grantCrateItem(connection, accountId, rewardItemIds.get(i), type);
+            Item reward = grantCrateItem(connection, accountId, rewardItemIds.get(i), type, now + CRATE_REWARD_DAYS * 86_400_000L);
             int slot = slotsByType.get(type).next();
             insertBagItem(connection, characterId, reward.id, type, slot);
             rewards.add(new BagItem(reward, type, slot));
@@ -365,17 +365,21 @@ public final class CashShopStore {
         }
     }
 
-    private static Item grantCrateItem(Connection connection, long accountId, int templateId, int type) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("INSERT INTO" + " inventoryitems(accountid,sn,itemid,quantity,expiration,cash,inventorytype,position)" + " VALUES (?,0,?,1,0,TRUE,?,0)", Statement.RETURN_GENERATED_KEYS)) {
+    /** Crate rewards last 90 days, like the other limited cash items (owner decision, 11.12.2026; not in the WZ). */
+    static final int CRATE_REWARD_DAYS = 90;
+
+    private static Item grantCrateItem(Connection connection, long accountId, int templateId, int type, long expiresMs) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("INSERT INTO" + " inventoryitems(accountid,sn,itemid,quantity,expiration,cash,inventorytype,position)" + " VALUES (?,0,?,1,?,TRUE,?,0)", Statement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, accountId);
             statement.setInt(2, templateId);
-            statement.setInt(3, type);
+            statement.setLong(3, expiresMs);
+            statement.setInt(4, type);
             statement.executeUpdate();
             try (ResultSet key = statement.getGeneratedKeys()) {
                 if (!key.next()) {
                     throw new SQLException("Crate item has no generated ID");
                 }
-                return new Item(key.getLong(1), accountId, 0, templateId, 1, "", 0, 0);
+                return new Item(key.getLong(1), accountId, 0, templateId, 1, "", expiresMs, 0);
             }
         }
     }
