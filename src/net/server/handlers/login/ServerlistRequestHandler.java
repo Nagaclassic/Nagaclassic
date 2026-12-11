@@ -9,12 +9,8 @@ import tools.data.input.SeekableLittleEndianAccessor;
 import tools.packets.LoginPackets;
 
 /**
- * SERVERLIST_REREQUEST (MoopleDEV ServerlistRequestHandler). After RETURN_TO_LOGIN the Classic client keeps
- * its string (CWvsContext+3318, 18.11 +3200), skips the password dialog and opens the world selection
- * (CLogin step 2). It then sends this empty request (06.11 1BE1150, 18.11 1B4CF10) and waits for the world
- * list, whose handler (1BD1CC0) clears the pending flag CLogin+D4. The world list is public; the login itself
- * happens in CharlistRequestHandler, when the client sends the token back. A logged-in client sends it from the character
- * selection ("Back", "Choose another world") and gets the world list again.
+ * Classic world list requests after returning from a channel (0x0080) or from character selection (0x0082).
+ * The two request frames carry only their opcodes.
  */
 public final class ServerlistRequestHandler extends AbstractMaplePacketHandler {
 
@@ -27,9 +23,7 @@ public final class ServerlistRequestHandler extends AbstractMaplePacketHandler {
                 throw new IOException("Unexpected world list re-request");
             }
             if (c.isLoggedIn()) {
-                // "Back" or "Choose another world" on the character selection (MSCW 3.0.0 sender 0x141A01B40) sends this
-                // request too and waits for the world list. The account stays logged in; the world and channel are
-                // chosen again (SERVERSTATUS_REQUEST, CHARLIST_REQUEST).
+                // WORLD_LIST completion reopens world selection without ending the authenticated login.
                 if (c.isRedirectIssued()) {
                     throw new IOException("World list after a channel redirect");
                 }

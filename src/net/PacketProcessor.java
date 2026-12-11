@@ -130,6 +130,7 @@ public final class PacketProcessor {
             registerHandler(RecvOpcode.LOGIN_PASSWORD, new LoginPasswordHandler());
             registerHandler(RecvOpcode.SERVERSTATUS_REQUEST, new ServerStatusRequestHandler());
             registerHandler(RecvOpcode.SERVERLIST_REREQUEST, new ServerlistRequestHandler());
+            registerHandler(RecvOpcode.RETURN_TO_WORLD_LIST, new ServerlistRequestHandler());
             registerHandler(RecvOpcode.REFRESH_WORLD_ACCOUNT, new RefreshWorldAccountHandler());
             registerHandler(RecvOpcode.CHARLIST_REQUEST, new CharlistRequestHandler());
             registerHandler(RecvOpcode.CHAR_SELECT, new CharSelectedHandler());

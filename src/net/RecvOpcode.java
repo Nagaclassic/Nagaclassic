@@ -35,6 +35,7 @@ public enum RecvOpcode implements Opcode {
     CHARLIST_REQUEST(0x0076),
     PLAYER_LOGGEDIN(0x007D),
     CHECK_CHAR_NAME(0x0081),
+    RETURN_TO_WORLD_LIST(0x0082),
     CREATE_CHAR(0x008A),
     DELETE_CHAR(0x008B),
     PONG(0x009B),
