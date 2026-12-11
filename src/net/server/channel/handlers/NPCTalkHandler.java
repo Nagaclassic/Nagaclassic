@@ -35,6 +35,11 @@ public final class NPCTalkHandler extends AbstractMaplePacketHandler {
                 if (context != -1 || s.isInCashShop()) {
                     return true;
                 }
+                if (NPCScriptManager.isTalking(c)) {
+                    // Repeated clicks (lag) while a dialogue is open: the client still shows the first one; a second
+                    // dialogue on top of it disconnects the client (MoopleDEV ignores the click the same way).
+                    return true;
+                }
                 MapleMap map = s.fieldLife().map();
                 MapleNPC npc = map == null ? null : map.getNPCByOid(oid);
                 if (npc == null) {
