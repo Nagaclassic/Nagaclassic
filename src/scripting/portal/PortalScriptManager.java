@@ -42,6 +42,12 @@ public final class PortalScriptManager {
     /**
      * A configured script owns the portal, including rejection or failure.
      */
+    private static final java.util.Map<String, Long> SAVED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String key(ClassicGameSession session, Object[] args) throws Exception {
+        return session.getPlayer().getId() + ":" + AbstractScriptManager.text(args, 0);
+    }
+
     public static boolean handle(ClassicGameSession session, ClassicMaps.Portal portal) {
         if (portal.script.isEmpty()) {
             return false;
@@ -52,6 +58,18 @@ public final class PortalScriptManager {
                                                     .method("getPortalName", args -> portal.name)
                                                     .method("getTargetMapId", args -> portal.targetMap)
                                                     .method("getTargetPortalName", args -> portal.targetName)
+                                                    // MoopleDEV saveLocation/getSavedLocation, kept until the channel restarts.
+                                                    .method("saveLocation", args -> {
+                                                        SAVED.put(key(session, args), session.getPlayer().getMapId());
+                                                        return null;
+                                                    })
+                                                    .method("getSavedLocation", args -> {
+                                                        Long map = SAVED.remove(key(session, args));
+                                                        return map == null ? -1 : map;
+                                                    })
+                                                    // A started quest whose only remaining step is reaching this portal.
+                                                    .method("completeQuest", args -> server.quest.MapleQuest.commit(session.getPlayer(),
+                                                            AbstractScriptManager.number(args, 0, 1, 0xffffffffL), 0, true))
                                                     .method("warpToTarget", args -> {
                                                         if (portal.targetMap == server.maps.ClassicMaps.NO_MAP) {
                                                             throw new IllegalArgumentException("Portal has no map target");
