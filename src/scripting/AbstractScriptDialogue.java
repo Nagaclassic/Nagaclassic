@@ -21,7 +21,6 @@ public abstract class AbstractScriptDialogue {
     protected final int npc;
     private int pending = -1;
     private int pendingContract = -1;
-    private boolean yesNo;
     private Set<Integer> choices;
     private long minimum, maximum;
 
@@ -98,14 +97,8 @@ public abstract class AbstractScriptDialogue {
             }
             selection = value;
         }
-        boolean translateYesNo = yesNo;
         dispose();
-        yesNo = false;
-        if (translateYesNo) {
-            action(selection.intValue(), 0, 0);
-        } else {
-            action(mode == 255 ? -1 : mode, type, selection);
-        }
+        action(mode == 255 ? -1 : mode, type, selection);
         return pending();
     }
 
@@ -117,7 +110,6 @@ public abstract class AbstractScriptDialogue {
 
     protected final Object say(String text, boolean previous, boolean next) throws IOException {
         pending = 1;
-        yesNo = false;
         send(NpcPackets.say(npc, text, previous, next));
         return null;
     }
@@ -132,22 +124,19 @@ public abstract class AbstractScriptDialogue {
             throw new IllegalArgumentException("Dialogue menu has no choices");
         }
         pending = 6;
-        yesNo = false;
         send(NpcPackets.menu(npc, text));
         return null;
     }
 
     protected final Object yesNo(String text) throws IOException {
-        // Use the verified Classic menu wire format; expose Moople's mode=1/0 callback semantics.
-        menu(text + "\r\n#L1#Yes#l\r\n#L0#No#l");
-        yesNo = true;
-        return null;
+        // The client's own Yes/No buttons (script message 0x11 with BtQYes/BtQNo); its answer is Moople's
+        // action(1) yes, action(0) no, action(-1) closed.
+        return acceptDecline(text, NpcPackets.QUEST_START);
     }
 
     /** The client's Accept/Decline dialogue; action(1) accepts, action(0) declines, action(-1) closes. */
     protected final Object acceptDecline(String text, int flags) throws IOException {
         pending = NpcPackets.ACCEPT_DECLINE;
-        yesNo = false;
         send(NpcPackets.acceptDecline(npc, text, flags));
         return null;
     }
@@ -158,7 +147,6 @@ public abstract class AbstractScriptDialogue {
         }
         pending = contractType;
         pendingContract = contractType;
-        yesNo = false;
         send(packet);
         return null;
     }
@@ -169,7 +157,6 @@ public abstract class AbstractScriptDialogue {
         }
         pending = NpcPackets.CITIZENSHIP_CONTRACT_RESULT;
         pendingContract = contractType;
-        yesNo = false;
         send(NpcPackets.citizenshipContractResult(npc, accepted));
         return null;
     }
@@ -179,7 +166,6 @@ public abstract class AbstractScriptDialogue {
         maximum = AbstractScriptManager.number(args, 3, minimum, Integer.MAX_VALUE);
         long value = AbstractScriptManager.number(args, 1, minimum, maximum);
         pending = 5;
-        yesNo = false;
         send(NpcPackets.number(npc, AbstractScriptManager.text(args, 0), value, minimum, maximum));
         return null;
     }
