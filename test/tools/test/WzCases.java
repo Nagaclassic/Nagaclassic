@@ -41,9 +41,9 @@ final class WzCases {
 
     /** CreateSettings' MoopleEurope-style launchers; the committed scripts must equal the generated ones. */
     private static byte[] launchers() throws Exception {
-        Class<?>[] types = Reflect.t(String.class, int.class, String.class);
-        String windows = (String) Reflect.call("net.server.CreateSettings", "launcher", types, "windows", 1024, "data/classic-xml");
-        String linux = (String) Reflect.call("net.server.CreateSettings", "launcher", types, "linux", 1024, "data/classic-xml");
+        Class<?>[] types = Reflect.t(String.class, int.class);
+        String windows = (String) Reflect.call("net.server.CreateSettings", "launcher", types, "windows", 1024);
+        String linux = (String) Reflect.call("net.server.CreateSettings", "launcher", types, "linux", 1024);
         if (!windows.equals(new String(Files.readAllBytes(Paths.get("launch_server.bat")), StandardCharsets.UTF_8))
                 || !linux.equals(new String(Files.readAllBytes(Paths.get("launch_server.sh")), StandardCharsets.UTF_8))) {
             throw new AssertionError("launch_server.bat/.sh differ from CreateSettings output");

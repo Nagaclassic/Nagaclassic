@@ -26,9 +26,7 @@ public final class ConfigurationTest {
                 Properties values = new Properties();
                 values.setProperty("loginport", "18484");
                 values.setProperty("channelport", "18485");
-                values.setProperty("worldname0", "Configuration Test");
-                values.setProperty("worldclientid0", "80");
-                values.setProperty("channels0", "3");
+                values.setProperty("world.channels", "3");
                 values.setProperty("exprate0", "2");
                 values.setProperty("login.max.connections", "23");
                 values.setProperty("channel.max.connections", "11");
@@ -95,7 +93,7 @@ public final class ConfigurationTest {
                 throw new AssertionError("Autoban source defaults were not applied");
             }
             if (custom) {
-                equal(ServerConstants.WORLD_NAMES[0], "Configuration Test");
+                equal(ServerConstants.WORLD_NAMES[0], "Windia");
                 if (ServerConstants.worldOfClientId(80) != 0 || ServerConstants.CHANNELS != 3 || ServerConstants.EXP_RATE != 2) {
                     throw new AssertionError("World settings were not loaded from server.properties");
                 }

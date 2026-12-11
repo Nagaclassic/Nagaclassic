@@ -31,7 +31,10 @@ public final class ServerConstants {
     public static final int DEFAULT_LOGIN_PORT = 8484;
     public static final int DEFAULT_CHANNEL_PORT = 8485;
     public static final int DEFAULT_CHANNELS = 5;
-    public static final String DEFAULT_WORLD_NAME = "Local";
+    /** The one Classic world (characters.world 0). More worlds: add entries to WORLD_NAMES / WORLD_CLIENT_IDS below. */
+    public static final String WORLD_NAME = "Windia";
+    /** Client world ID; it selects the sign UI/Login.img/ServerSelect/BtWorld/<id> (Classic ships 80 and 81). */
+    public static final int WORLD_CLIENT_ID = 80;
     public static final String DEFAULT_EVENT_MESSAGE = "";
     public static final String DEFAULT_SERVER_MESSAGE = "Welcome to NagaClassic";
 
@@ -41,11 +44,11 @@ public final class ServerConstants {
     public static final String DEFAULT_DB_URL = "jdbc:mysql://127.0.0.1:3306/nagaclassic_mscw?sslMode=REQUIRED&allowPublicKeyRetrieval=false&connectionTimeZone=UTC";
     public static final String DEFAULT_DB_USER = "root";
     public static final String DEFAULT_DB_PASS = "";
-    public static final int DEFAULT_DB_POOL_MAX_SIZE = 16;
-    public static final int DEFAULT_DB_POOL_MIN_IDLE = 2;
-    public static final long DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS = 10_000L;
-    public static final long DEFAULT_DB_POOL_IDLE_TIMEOUT_MS = 300_000L;
-    public static final long DEFAULT_DB_POOL_MAX_LIFETIME_MS = 1_800_000L;
+    public static final int DB_POOL_MAX_SIZE = 16;
+    public static final int DB_POOL_MIN_IDLE = 2;
+    public static final long DB_POOL_CONNECTION_TIMEOUT_MS = 10_000L;
+    public static final long DB_POOL_IDLE_TIMEOUT_MS = 300_000L;
+    public static final long DB_POOL_MAX_LIFETIME_MS = 1_800_000L;
 
     // =========================================================================
     // [4] Starter Character, Tutorial & Respawn Defaults
@@ -84,20 +87,14 @@ public final class ServerConstants {
     public static int VERSION = DEFAULT_VERSION;
     public static int LOCALE = DEFAULT_LOCALE;
     public static String HOST = DEFAULT_HOST;
-    public static String[] WORLD_NAMES = { DEFAULT_WORLD_NAME };
-    /** Client world signs (BtWorld/%d in UI.wz; Classic ships 80 and 81, others fall back to BtWorld/-1). */
-    public static int[] WORLD_CLIENT_IDS = { 0 };
+    public static String[] WORLD_NAMES = { WORLD_NAME };
+    public static int[] WORLD_CLIENT_IDS = { WORLD_CLIENT_ID };
     public static int[] WORLD_FLAGS = { 0 };
     public static String[] EVENT_MESSAGES = { DEFAULT_EVENT_MESSAGE };
     public static String[] SERVER_MESSAGES = { DEFAULT_SERVER_MESSAGE };
     public static String DB_URL = DEFAULT_DB_URL;
     public static String DB_USER = DEFAULT_DB_USER;
     public static String DB_PASS = DEFAULT_DB_PASS;
-    public static int DB_POOL_MAX_SIZE = DEFAULT_DB_POOL_MAX_SIZE;
-    public static int DB_POOL_MIN_IDLE = DEFAULT_DB_POOL_MIN_IDLE;
-    public static long DB_POOL_CONNECTION_TIMEOUT_MS = DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS;
-    public static long DB_POOL_IDLE_TIMEOUT_MS = DEFAULT_DB_POOL_IDLE_TIMEOUT_MS;
-    public static long DB_POOL_MAX_LIFETIME_MS = DEFAULT_DB_POOL_MAX_LIFETIME_MS;
     public static int CHANNELS = DEFAULT_CHANNELS;
     public static int LOGIN_PORT = DEFAULT_LOGIN_PORT;
     public static int CHANNEL_PORT = DEFAULT_CHANNEL_PORT;
@@ -138,19 +135,16 @@ public final class ServerConstants {
             }
         }
         // Without server.properties every setting takes its default from this class.
+        values = withWorldAliases(values);
         validate(values);
         VERSION = number(values, "version", DEFAULT_VERSION, 1, 65535);
         LOCALE = number(values, "locale", DEFAULT_LOCALE, 0, 255);
         HOST = values.getProperty("host", DEFAULT_HOST).trim();
-        int worlds = number(values, "worlds", 1, 1, 4);
-        WORLD_CLIENT_IDS = new int[worlds];
-        WORLD_NAMES = new String[worlds];
+        int worlds = WORLD_CLIENT_IDS.length;
         WORLD_FLAGS = new int[worlds];
         EVENT_MESSAGES = new String[worlds];
         SERVER_MESSAGES = new String[worlds];
         for (int i = 0; i < worlds; i++) {
-            WORLD_CLIENT_IDS[i] = number(values, "worldclientid" + i, i, 0, 127);
-            WORLD_NAMES[i] = values.getProperty("worldname" + i, i == 0 ? DEFAULT_WORLD_NAME : "World " + i);
             WORLD_FLAGS[i] = number(values, "flag" + i, 0, 0, 3);
             EVENT_MESSAGES[i] = values.getProperty("eventmessage" + i, i == 0 ? DEFAULT_EVENT_MESSAGE : "");
             SERVER_MESSAGES[i] = values.getProperty("servermessage" + i, DEFAULT_SERVER_MESSAGE);
@@ -168,11 +162,6 @@ public final class ServerConstants {
         DB_URL = values.getProperty("db_url", DEFAULT_DB_URL);
         DB_USER = values.getProperty("db_user", DEFAULT_DB_USER);
         DB_PASS = values.getProperty("db_pass", DEFAULT_DB_PASS);
-        DB_POOL_MAX_SIZE = number(values, "db.pool.max.size", DEFAULT_DB_POOL_MAX_SIZE, 1, 64);
-        DB_POOL_MIN_IDLE = number(values, "db.pool.min.idle", Math.min(DEFAULT_DB_POOL_MIN_IDLE, DB_POOL_MAX_SIZE), 0, DB_POOL_MAX_SIZE);
-        DB_POOL_CONNECTION_TIMEOUT_MS = longNumber(values, "db.pool.connection.timeout.ms", DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS, 250L, 60_000L);
-        DB_POOL_IDLE_TIMEOUT_MS = longNumber(values, "db.pool.idle.timeout.ms", DEFAULT_DB_POOL_IDLE_TIMEOUT_MS, 10_000L, 3_600_000L);
-        DB_POOL_MAX_LIFETIME_MS = longNumber(values, "db.pool.max.lifetime.ms", DEFAULT_DB_POOL_MAX_LIFETIME_MS, 30_000L, 7_200_000L);
         CHARACTER_START_MAP = longNumber(values, "character.start.map", DEFAULT_CHARACTER_START_MAP, 0L, MAX_MAP_ID);
         CHARACTER_START_PORTAL = number(values, "character.start.portal", DEFAULT_CHARACTER_START_PORTAL, 0, MAX_PORTAL_ID);
         QUEST_1002_INITIAL_HP = number(values, "quest.1002.initialHp", DEFAULT_QUEST_1002_INITIAL_HP, 1, MAX_TUTORIAL_HP);
@@ -198,42 +187,30 @@ public final class ServerConstants {
         values.setProperty("wzpath", DEFAULT_WZ_PATH);
         values.setProperty("loginport", Integer.toString(DEFAULT_LOGIN_PORT));
         values.setProperty("channelport", Integer.toString(DEFAULT_CHANNEL_PORT));
-        values.setProperty("worlds", "1");
-        values.setProperty("worldname0", DEFAULT_WORLD_NAME);
-        values.setProperty("channels0", Integer.toString(DEFAULT_CHANNELS));
-        values.setProperty("flag0", "0");
-        values.setProperty("servermessage0", DEFAULT_SERVER_MESSAGE);
-        values.setProperty("eventmessage0", DEFAULT_EVENT_MESSAGE);
-        values.setProperty("whyamirecommended0", "");
-        values.setProperty("exprate0", "1");
-        values.setProperty("droprate0", "1");
-        values.setProperty("mesorate0", "1");
-        values.setProperty("bossdroprate0", "1");
-        values.setProperty("gmserver", "false");
+        values.setProperty("world.channels", Integer.toString(DEFAULT_CHANNELS));
+        values.setProperty("world.flag", "0");
+        values.setProperty("world.message", DEFAULT_SERVER_MESSAGE);
+        values.setProperty("world.event.message", DEFAULT_EVENT_MESSAGE);
+        values.setProperty("rate.exp", "1");
+        values.setProperty("rate.drop", "1");
+        values.setProperty("rate.meso", "1");
+        values.setProperty("rate.bossdrop", "1");
         values.setProperty("java.heap.mb", "1024");
-        values.setProperty("db.pool.max.size", Integer.toString(DEFAULT_DB_POOL_MAX_SIZE));
-        values.setProperty("db.pool.min.idle", Integer.toString(DEFAULT_DB_POOL_MIN_IDLE));
-        values.setProperty("db.pool.connection.timeout.ms", Long.toString(DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS));
-        values.setProperty("db.pool.idle.timeout.ms", Long.toString(DEFAULT_DB_POOL_IDLE_TIMEOUT_MS));
-        values.setProperty("db.pool.max.lifetime.ms", Long.toString(DEFAULT_DB_POOL_MAX_LIFETIME_MS));
         values.setProperty("client.build", Integer.toString(DEFAULT_CLIENT_BUILD));
         return values;
     }
 
     /** Validates settings without changing the running server configuration. */
     public static void validate(Properties values) throws IOException {
-        int worlds = number(values, "worlds", 1, 1, 4);
-        java.util.Set<Integer> ids = new java.util.HashSet<>();
-        for (int i = 0; i < worlds; i++) {
-            if (!ids.add(number(values, "worldclientid" + i, i, 0, 127))) {
-                throw new IOException("worldclientid" + i + " is used twice");
+        values = withWorldAliases(values);
+        for (String key : values.stringPropertyNames()) {
+            if (key.equals("worlds") || key.startsWith("worldclientid") || key.startsWith("worldname") || key.startsWith("db.pool.")) {
+                throw new IOException(key + " is set in src/constants/ServerConstants.java now; remove it from server.properties");
             }
+        }
+        for (int i = 0; i < WORLD_CLIENT_IDS.length; i++) {
             number(values, "flag" + i, 0, 0, 3);
-            String worldNameKey = "worldname" + i;
-            if (values.getProperty(worldNameKey, i == 0 ? DEFAULT_WORLD_NAME : "World " + i).trim().isEmpty()) {
-                throw new IOException(worldNameKey + " must not be empty");
-            }
-            for (String key : new String[] { worldNameKey, "eventmessage" + i, "servermessage" + i }) {
+            for (String key : new String[] { "eventmessage" + i, "servermessage" + i }) {
                 if (values.getProperty(key, "").getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 1024) {
                     throw new IOException(key + " exceeds the supported message length");
                 }
@@ -282,11 +259,41 @@ public final class ServerConstants {
         if (values.getProperty("wzpath", DEFAULT_WZ_PATH).trim().isEmpty()) {
             throw new IOException("wzpath must not be empty");
         }
-        int maxPoolSize = number(values, "db.pool.max.size", DEFAULT_DB_POOL_MAX_SIZE, 1, 64);
-        number(values, "db.pool.min.idle", Math.min(DEFAULT_DB_POOL_MIN_IDLE, maxPoolSize), 0, maxPoolSize);
-        longNumber(values, "db.pool.connection.timeout.ms", DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS, 250L, 60_000L);
-        longNumber(values, "db.pool.idle.timeout.ms", DEFAULT_DB_POOL_IDLE_TIMEOUT_MS, 10_000L, 3_600_000L);
-        longNumber(values, "db.pool.max.lifetime.ms", DEFAULT_DB_POOL_MAX_LIFETIME_MS, 30_000L, 7_200_000L);
+    }
+
+    /** Readable keys for world 0 and the MoopleDEV keys they replace; server.properties may use either. */
+    private static final String[][] WORLD_ALIASES = {
+        { "world.channels", "channels0" },
+        { "world.flag", "flag0" }, { "world.message", "servermessage0" }, { "world.event.message", "eventmessage0" },
+        { "rate.exp", "exprate0" }, { "rate.drop", "droprate0" }, { "rate.meso", "mesorate0" }, { "rate.bossdrop", "bossdroprate0" }
+    };
+
+    /** The MoopleDEV key a readable key stands for, or the key itself. */
+    public static String legacyKey(String key) {
+        for (String[] alias : WORLD_ALIASES) {
+            if (alias[0].equals(key)) {
+                return alias[1];
+            }
+        }
+        return key;
+    }
+
+    /** A copy in which every readable world key is also set under its MoopleDEV key. */
+    public static Properties withWorldAliases(Properties values) throws IOException {
+        Properties copy = new Properties();
+        copy.putAll(values);
+        for (String[] alias : WORLD_ALIASES) {
+            String readable = values.getProperty(alias[0]);
+            if (readable == null) {
+                continue;
+            }
+            String legacy = values.getProperty(alias[1]);
+            if (legacy != null && !legacy.equals(readable)) {
+                throw new IOException(alias[0] + " and " + alias[1] + " differ; keep only " + alias[0]);
+            }
+            copy.setProperty(alias[1], readable);
+        }
+        return copy;
     }
 
     /** Internal world (index) of a client world ID, or -1 when it is not configured. */

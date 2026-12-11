@@ -2,7 +2,6 @@
 package tools.test;
 
 import constants.ServerConstants;
-import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -31,30 +30,8 @@ public final class RuntimeOptimizationTest {
     }
 
     public static void main(String[] args) throws Exception {
-        testPoolPropertyValidation();
         testHikariPoolReuseResetAndClose();
         System.out.println("RuntimeOptimizationTest PASSED (" + checks + " checks)");
-    }
-
-    private static void testPoolPropertyValidation() throws Exception {
-        for (String[] invalid : new String[][] {
-                { "db.pool.max.size", "0" },
-                { "db.pool.max.size", "65" },
-                { "db.pool.min.idle", "17" },
-                { "db.pool.connection.timeout.ms", "200" },
-                { "db.pool.idle.timeout.ms", "9999" },
-                { "db.pool.max.lifetime.ms", "29999" }
-        }) {
-            Properties values = new Properties();
-            values.setProperty(invalid[0], invalid[1]);
-            boolean rejected = false;
-            try {
-                ServerConstants.validate(values);
-            } catch (IOException expected) {
-                rejected = true;
-            }
-            check(rejected, "rejected invalid " + invalid[0] + "=" + invalid[1]);
-        }
     }
 
     private static void testHikariPoolReuseResetAndClose() throws Exception {
@@ -155,11 +132,6 @@ public final class RuntimeOptimizationTest {
             props.setProperty("db_url", prefix + "local");
             props.setProperty("db_user", "pooltest");
             props.setProperty("db_pass", "secret");
-            props.setProperty("db.pool.max.size", "4");
-            props.setProperty("db.pool.min.idle", "1");
-            props.setProperty("db.pool.connection.timeout.ms", "2000");
-            props.setProperty("db.pool.idle.timeout.ms", "60000");
-            props.setProperty("db.pool.max.lifetime.ms", "120000");
             try (OutputStream out = Files.newOutputStream(propsFile)) {
                 props.store(out, "HikariCP pool test");
             }
@@ -167,7 +139,7 @@ public final class RuntimeOptimizationTest {
 
             Connection first = DatabaseConnection.getConnection();
             check(first.getClass().getName().startsWith("com.zaxxer.hikari.pool."), "connection is backed by HikariCP");
-            check(ServerConstants.DB_POOL_MAX_SIZE == 4 && ServerConstants.DB_POOL_MIN_IDLE == 1, "pool settings loaded from server.properties");
+            check(ServerConstants.DB_POOL_MAX_SIZE == 16 && ServerConstants.DB_POOL_MIN_IDLE == 2, "pool settings come from ServerConstants");
             check(connectCount.get() == 1, "initial borrow opens 1 physical connection");
             first.setAutoCommit(false);
             first.close();
