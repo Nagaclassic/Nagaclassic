@@ -126,6 +126,8 @@ public final class PlayerScriptApi {
         api.method("isGM", args -> chr.isGM());
         api.method("getItemQuantity", args -> chr.getItemQuantity(itemId(args), args.length > 1 && Boolean.TRUE.equals(args[1])));
         api.method("getMeso", args -> MesoStore.meso(chr.getId()));
+        api.method("getGuildId", args -> net.server.guild.MapleGuild.guildId(chr.getId()));
+        api.method("getGuildRank", args -> net.server.guild.MapleGuild.guildRank(chr.getId()));
         api.method("getStorage", args -> storage());
         api.method("changeMap", this::warp);
         api.method("message", args -> {

@@ -52,6 +52,7 @@ public enum SendOpcode implements Opcode {
     COOLDOWN(0x0394),
     GAME_MESSAGE(0x008B),
     PARTY_RESULT(0x00A6),
+    GUILD_OPERATION(0x00AA),
     BUDDY_RESULT(0x00A8),
     GROUP_CHAT(0x01B5),
     BUDDY_LOCATION_RESULT(0x01B6),

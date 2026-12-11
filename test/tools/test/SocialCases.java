@@ -53,6 +53,43 @@ final class SocialCases {
         c.put("social.whisperBlocked", () -> tools.packets.SocialPackets.whisperBlocked("Pal", false));
         c.put("social.whisperReceive", () -> tools.packets.SocialPackets.whisperReceive(42L, "Walker", 1, false, "hi"));
         c.put("social.whisperWarningReceive", () -> tools.packets.SocialPackets.whisperWarningReceive("Admin", "warn"));
+        // Guild (0x00AA): record with an online master and an offline member, contracts, results.
+        c.put("guild.info", () -> tools.packets.GuildPackets.guildInfo(guild(), id -> id == 42L));
+        c.put("guild.emblemChanged", () -> tools.packets.GuildPackets.emblemChanged(guild(), "Walker"));
+        c.put("guild.memberOnline", () -> tools.packets.GuildPackets.memberOnline(62L));
+        c.put("guild.memberOffline", () -> tools.packets.GuildPackets.memberOffline(62L, 1765000000000L));
+        c.put("guild.contract.create", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_CREATE, "", 1500000L));
+        c.put("guild.contract.emblem", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_EMBLEM, "", 5000000L));
+        c.put("guild.requestFailed", () -> tools.packets.GuildPackets.requestFailed(0, client.GuildStore.NAME_TAKEN));
+    }
+
+    static client.GuildStore.Guild guild() throws Exception {
+        List<Object> members = Arrays.asList(guildMember(42L, "Walker", 1), guildMember(62L, "Pal", 5));
+        Map<String, Object> row = new HashMap<>();
+        row.put("guildid", 3);
+        row.put("name", "Nagas");
+        row.put("leader", 42L);
+        row.put("capacity", 10);
+        row.put("logoBG", 1001);
+        row.put("logoBGColor", 2);
+        row.put("logo", 2003);
+        row.put("logoColor", 4);
+        row.put("created", new java.sql.Timestamp(1765000000000L));
+        ResultSet rs = (ResultSet) Proxy.newProxyInstance(SocialCases.class.getClassLoader(), new Class<?>[] { ResultSet.class },
+                (proxy, method, args) -> row.get((String) args[0]));
+        return (client.GuildStore.Guild) make("client.GuildStore$Guild", t(ResultSet.class, List.class), rs, members);
+    }
+
+    static Object guildMember(long id, String name, int rank) throws Exception {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", id);
+        row.put("name", name);
+        row.put("job", 100);
+        row.put("level", 30);
+        row.put("guildrank", rank);
+        ResultSet rs = (ResultSet) Proxy.newProxyInstance(SocialCases.class.getClassLoader(), new Class<?>[] { ResultSet.class },
+                (proxy, method, args) -> row.get((String) args[0]));
+        return make("client.GuildStore$Member", t(ResultSet.class), rs);
     }
 
     static Object contact(long id, String name, boolean accepted, long requestedBy) throws Exception {

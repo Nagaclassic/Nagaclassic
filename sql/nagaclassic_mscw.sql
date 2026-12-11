@@ -184,6 +184,7 @@ CREATE TABLE IF NOT EXISTS `characters` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `character_name` (`name`),
   KEY `character_account` (`accountid`),
+  KEY `character_guild` (`guildid`,`id`),
   CONSTRAINT `characters_account` FOREIGN KEY (`accountid`) REFERENCES `accounts` (`id`),
   CONSTRAINT `characters_level` CHECK ((`level` between 1 and 200)),
   CONSTRAINT `characters_progression` CHECK (((`exp` >= 0) and (`ap` <= 32767) and (`rewardedLevel` between 1 and 200) and (`rewardedAdvancement` between 0 and 3))),
@@ -246,6 +247,30 @@ CREATE TABLE IF NOT EXISTS `drop_data_global` (
   PRIMARY KEY (`id`),
   KEY `mobid` (`continent`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `guilds`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE IF NOT EXISTS `guilds` (
+  `guildid` int unsigned NOT NULL AUTO_INCREMENT,
+  `world` int NOT NULL DEFAULT '0',
+  `name` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `leader` bigint unsigned NOT NULL,
+  `capacity` int unsigned NOT NULL DEFAULT '10',
+  `logoBG` smallint unsigned NOT NULL DEFAULT '0',
+  `logoBGColor` tinyint unsigned NOT NULL DEFAULT '0',
+  `logo` smallint unsigned NOT NULL DEFAULT '0',
+  `logoColor` tinyint unsigned NOT NULL DEFAULT '0',
+  `created` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`guildid`),
+  UNIQUE KEY `guild_name` (`world`,`name`),
+  KEY `guild_leader` (`leader`),
+  CONSTRAINT `guild_leader` FOREIGN KEY (`leader`) REFERENCES `characters` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --

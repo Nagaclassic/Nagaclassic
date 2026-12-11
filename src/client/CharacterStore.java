@@ -250,7 +250,8 @@ public final class CharacterStore {
                 }
             }
             boolean deleted = false;
-            if (owned) {
+            // A guild master must hand over or dissolve the guild first (3.0.0 StringPool 5934).
+            if (owned && !GuildStore.isLeader(c, characterId)) {
                 try (PreparedStatement s = c.prepareStatement("DELETE FROM characters WHERE id=? AND accountid=?")) {
                     s.setLong(1, characterId);
                     s.setLong(2, accountId);

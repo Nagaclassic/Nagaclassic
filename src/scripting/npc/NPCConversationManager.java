@@ -33,6 +33,7 @@ import client.MapleCharacter;
 import java.io.IOException;
 import net.server.channel.ClassicGameSession;
 import net.server.channel.MapleAdminActions;
+import net.server.guild.MapleGuild;
 import net.server.world.World;
 import scripting.AbstractScriptDialogue;
 import scripting.AbstractScriptManager;
@@ -72,8 +73,24 @@ public final class NPCConversationManager extends AbstractScriptDialogue {
         if (kind == AbstractScriptManager.Kind.NPC) {
             QuestConversationData.bind(api, npc, session);
             bindCitizenship(api);
+            bindGuild(api);
         }
         script = AbstractScriptManager.open(kind, scriptName, "cm", api);
+    }
+
+    /** Guild Headquarters (Mariel 113, Inky 114): the contract dialogues of the guild packet. */
+    private void bindGuild(AbstractScriptManager.Api api) {
+        api.method("getGuildCreationCost", args -> MapleGuild.CREATE_GUILD_COST);
+        api.method("getGuildEmblemCost", args -> MapleGuild.CHANGE_EMBLEM_COST);
+        api.method("getGuildMinLevel", args -> MapleGuild.CREATE_GUILD_MIN_LEVEL);
+        api.method("showGuildCreation", args -> {
+            MapleGuild.offerCreation(session);
+            return null;
+        });
+        api.method("showGuildEmblem", args -> {
+            MapleGuild.offerEmblem(session);
+            return null;
+        });
     }
 
     private void bindCitizenship(AbstractScriptManager.Api api) {

@@ -53,6 +53,7 @@ public final class ClassicGameSession implements AutoCloseable {
         BeautyAlbumHandler.sendAlbum(player.getClient());
         client.BuddyList.loggedOn(this);
         net.server.world.MapleParty.loggedOn(this);
+        net.server.guild.MapleGuild.loggedOn(this);
     }
 
     @Override
@@ -65,6 +66,7 @@ public final class ClassicGameSession implements AutoCloseable {
         if (World.getInstance(0).getPlayerStorage().removePlayer(player)) {
             client.BuddyList.updatePresence(this);
             net.server.world.MapleParty.loggedOff(this);
+            net.server.guild.MapleGuild.loggedOff(this);
             EventScriptManager.disconnected(this);
         }
     }

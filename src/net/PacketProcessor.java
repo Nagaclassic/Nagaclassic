@@ -144,6 +144,7 @@ public final class PacketProcessor {
             registerHandler(RecvOpcode.CASHSHOP_OPERATION, new CashOperationHandler());
             registerHandler(RecvOpcode.SPAWN_PET, new SpawnPetHandler());
             registerHandler(RecvOpcode.PARTY_OPERATION, new PartyOperationHandler());
+            registerHandler(RecvOpcode.GUILD_OPERATION, new net.server.channel.handlers.GuildOperationHandler());
             registerHandler(RecvOpcode.DENY_PARTY_REQUEST, new DenyPartyRequestHandler());
             registerHandler(RecvOpcode.PLAYER_INTERACTION, new net.server.channel.handlers.PlayerInteractionHandler());
             registerHandler(RecvOpcode.BUDDYLIST_MODIFY, new BuddylistModifyHandler());
