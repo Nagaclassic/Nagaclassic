@@ -260,7 +260,7 @@ CREATE TABLE IF NOT EXISTS `guilds` (
   `world` int NOT NULL DEFAULT '0',
   `name` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL,
   `leader` bigint unsigned NOT NULL,
-  `capacity` int unsigned NOT NULL DEFAULT '10',
+  `capacity` int unsigned NOT NULL DEFAULT '20',
   `logoBG` smallint unsigned NOT NULL DEFAULT '0',
   `logoBGColor` tinyint unsigned NOT NULL DEFAULT '0',
   `logo` smallint unsigned NOT NULL DEFAULT '0',

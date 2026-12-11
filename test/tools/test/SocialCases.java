@@ -58,8 +58,8 @@ final class SocialCases {
         c.put("guild.emblemChanged", () -> tools.packets.GuildPackets.emblemChanged(guild(), "Walker"));
         c.put("guild.memberOnline", () -> tools.packets.GuildPackets.memberOnline(62L));
         c.put("guild.memberOffline", () -> tools.packets.GuildPackets.memberOffline(62L, 1765000000000L));
-        c.put("guild.contract.create", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_CREATE, "", 1500000L));
-        c.put("guild.contract.emblem", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_EMBLEM, "", 5000000L));
+        c.put("guild.contract.create", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_CREATE, "", 500000L));
+        c.put("guild.contract.emblem", () -> tools.packets.GuildPackets.contract(tools.packets.GuildPackets.CONTRACT_EMBLEM, "", 1000000L));
         c.put("guild.requestFailed", () -> tools.packets.GuildPackets.requestFailed(0, client.GuildStore.NAME_TAKEN));
     }
 
@@ -69,7 +69,7 @@ final class SocialCases {
         row.put("guildid", 3);
         row.put("name", "Nagas");
         row.put("leader", 42L);
-        row.put("capacity", 10);
+        row.put("capacity", 20);
         row.put("logoBG", 1001);
         row.put("logoBGColor", 2);
         row.put("logo", 2003);

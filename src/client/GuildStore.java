@@ -20,7 +20,8 @@ public final class GuildStore {
 
     /** MoopleDEV guild ranks: 1 = master, 2 = jr. master, 3..5 = members. */
     public static final int RANK_MASTER = 1, RANK_MEMBER = 5;
-    public static final int DEFAULT_CAPACITY = 10;
+    /** MSCW 3.0 (meowDB): a new guild has 20 places. */
+    public static final int DEFAULT_CAPACITY = 20;
 
     public static final class Member {
 

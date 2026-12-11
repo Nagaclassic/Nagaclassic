@@ -14,13 +14,13 @@ import tools.packets.StatPackets;
 
 /**
  * Guild flows (MoopleDEV MapleGuild / GuildOperationHandler): the NPC opens a contract, the client answers with
- * the guild request; members get the guild record on login. Costs are MoopleDEV's, the level is Classic's.
+ * the guild request; members get the guild record on login. Costs and level are Classic's (meowDB).
  */
 public final class MapleGuild {
 
-    /** MoopleDEV MapleGuild.CREATE_GUILD_COST / CHANGE_EMBLEM_COST. */
-    public static final long CREATE_GUILD_COST = 1_500_000L, CHANGE_EMBLEM_COST = 5_000_000L;
-    /** MSCW 3.0 preview: Mariel founds guilds from level 25. */
+    /** MSCW 3.0 (meowDB): founding at Mariel, a custom emblem at Inky. */
+    public static final long CREATE_GUILD_COST = 500_000L, CHANGE_EMBLEM_COST = 1_000_000L;
+    /** MSCW 3.0 (meowDB): Mariel founds guilds from level 25. */
     public static final int CREATE_GUILD_MIN_LEVEL = 25;
     /** C2S 0x0182 subtypes that answer a contract. */
     public static final int REQUEST_CREATE = 0x00, REQUEST_EMBLEM = 0x0C, REQUEST_DECLINE = 0x11;

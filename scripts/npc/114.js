@@ -11,7 +11,7 @@ function start() {
         cm.sendOk("A guild emblem costs #b" + format(cm.getGuildEmblemCost()) + " mesos#k. You do not have enough mesos.");
         cm.dispose();
     } else {
-        cm.sendYesNo("Looking to get a guild mark made? You've come to the right place. An emblem costs #b" + format(cm.getGuildEmblemCost()) + " mesos#k. Do you want to design one?");
+        cm.sendYesNo("Looking to get a guild mark made? You've come to the right place. A custom emblem costs #b" + format(cm.getGuildEmblemCost()) + " mesos#k. Do you want to design one?");
     }
 }
 
